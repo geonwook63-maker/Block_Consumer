@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id), c=$('game'), ctx=c.getContext('2d');ctx.imageSmoothingEnabled=false;
 const W=c.width,H=c.height, keys=new Set(), images=new Map();
 // Temporary balance values; tune here rather than in combat logic.
-const CONFIG={duration:180,speed:210,crit:.05,critMultiplier:1.5,collision:.6, weapons:{fist:{name:'주먹',damage:20,range:62,period:.38},bat:{name:'배트',damage:30,range:95,period:.85}}};
+const CONFIG={maxHp:200,duration:180,speed:210,crit:.05,critMultiplier:1.5,collision:.6, weapons:{fist:{name:'주먹',damage:20,range:62,period:.38},bat:{name:'배트',damage:30,range:95,period:.85}}};
 Object.assign(CONFIG.weapons,{
  frying_pan:{name:'프라이팬',damage:16,range:85,period:.8},hammer:{name:'망치',damage:48,range:72,period:1.2},fly_swatter:{name:'파리채',damage:9,range:60,period:.2},boomerang:{name:'부메랑',damage:15,range:240,period:1.4},baseball:{name:'야구공',damage:42,range:300,period:1.7},bb:{name:'비비탄',damage:12,range:290,period:.35},megaphone:{name:'확성기',damage:25,range:150,period:1.3},rubber_ball:{name:'고무공',damage:14,range:240,period:1.25},spinning_top:{name:'팽이',damage:18,range:65,period:.6},drone:{name:'드론',damage:20,range:260,period:.8},lego:{name:'레고',damage:12,range:220,period:2.5},glue:{name:'본드',damage:0,range:220,period:2.5}});
 let cooldowns={}, projectiles=[],zones=[];
@@ -15,7 +15,7 @@ const paths={floor_a:'tiles/floor_a.png',floor_b:'tiles/floor_b.png',shelf:'prop
 let ready=false;
 async function loadAssets(){let entries=[...Object.entries(paths).map(([k,v])=>[k,base+v]),...[...Object.keys(CONFIG.weapons),'bb_pellet','sound_wave','first_aid','field_gold','field_xp','field_energy_drink','field_magnet'].map(k=>[k,icons+k+'.png'])];let results=await Promise.all(entries.map(([k,url])=>new Promise(resolve=>{let im=new Image();im.onload=()=>{images.set(k,im);resolve(true)};im.onerror=()=>resolve(false);im.src=url})));ready=true; $('status').hidden=results.every(Boolean); if(!$('status').hidden)$('status').textContent='일부 에셋 로드 실패: 압축을 모두 해제했는지 확인하세요.';}
 let drops=[],xp=0,level=1,gold=0,need=6,choosing=false,levels={},p,enemies,flying,effects,shots,time,spawn,attack,kills,paused,ended,weapon,last,bossSpawned;
-function reset(){drops=[];xp=0;level=1;gold=0;need=6;choosing=false;levels={fist:1};cooldowns={};projectiles=[];zones=[];$('choices').hidden=true;p={x:480,y:470,r:16,hp:100,charge:0,inv:0,dir:'player'};enemies=[];flying=[];effects=[];shots=[];time=0;spawn=0;attack=0;kills=0;paused=false;ended=false;weapon='fist';bossSpawned=false;keys.clear();$('overlay').hidden=true}reset();$('restart').onclick=$('again').onclick=reset;
+function reset(){drops=[];xp=0;level=1;gold=0;need=6;choosing=false;levels={fist:1};cooldowns={};projectiles=[];zones=[];$('choices').hidden=true;p={x:480,y:470,r:16,hp:CONFIG.maxHp,charge:0,inv:0,dir:'player'};enemies=[];flying=[];effects=[];shots=[];time=0;spawn=0;attack=0;kills=0;paused=false;ended=false;weapon='fist';bossSpawned=false;keys.clear();$('overlay').hidden=true}reset();$('restart').onclick=$('again').onclick=reset;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 function blocked(x,y,r){return y-r<playTop}
 const topSize=45, topRadius=72;
@@ -67,7 +67,7 @@ function collectLoot(dt){
   switch(d.kind){
    case 'xp': xp++;break;
    case 'gold': gold++;break;
-   case 'first_aid': p.hp=Math.min(100,p.hp+20);break;
+   case 'first_aid': p.hp=Math.min(CONFIG.maxHp,p.hp+CONFIG.maxHp*.2);break;
    case 'energy_drink': p.charge=Math.min(100,p.charge+10);break;
    case 'magnet':
     for(const item of drops)if(item.kind==='xp'||item.kind==='gold')item.pulled=true;
@@ -172,7 +172,7 @@ if(levels.spinning_top)for(let i=0;i<levels.spinning_top;i++){
  const o=topPosition(i,levels.spinning_top);
  sprite('spinning_top',Math.round(o.x-topSize/2),Math.round(o.y-topSize/2),topSize,topSize,'#ddd');
 }
-let hy=Math.max(4,p.y-57);ctx.fillStyle='#182329';ctx.fillRect(p.x-24,hy,48,7);ctx.fillStyle=p.hp>30?'#69e394':'#ff6969';ctx.fillRect(p.x-23,hy+1,46*p.hp/100,5);ctx.strokeStyle='#fff';ctx.strokeRect(p.x-24,hy,48,7);
+let hy=Math.max(4,p.y-57);ctx.fillStyle='#182329';ctx.fillRect(p.x-24,hy,48,7);ctx.fillStyle=p.hp>CONFIG.maxHp*.3?'#69e394':'#ff6969';ctx.fillRect(p.x-23,hy+1,46*p.hp/CONFIG.maxHp,5);ctx.strokeStyle='#fff';ctx.strokeRect(p.x-24,hy,48,7);
 for(const s of shots){ctx.fillStyle='#e9bc4d';ctx.beginPath();ctx.arc(s.x,s.y,5,0,7);ctx.fill()}for(const e of effects){if(e.kind==='sound_wave'){drawWave(e);continue}ctx.strokeStyle='#fff0a0';ctx.fillStyle=e.color||'#fff';if(e.r){ctx.beginPath();ctx.arc(e.x,e.y,e.r,0,7);ctx.stroke()}else{if(asset('impact')&&e.t>.22)ctx.drawImage(asset('impact'),e.x-24,e.y-40,48,48);ctx.font='bold 15px sans-serif';ctx.fillText(e.text,e.x-15,e.y-28-(.35-e.t)*40)}}if(paused){ctx.fillStyle='#0008';ctx.fillRect(0,0,W,H);ctx.fillStyle='#fff';ctx.font='bold 32px sans-serif';ctx.fillText('일시정지',410,300)}$('charge').textContent=Math.floor(p.charge)+'%';$('energy').value=p.charge;let t=Math.max(0,Math.ceil(CONFIG.duration-time));$('time').textContent=`${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`;$('kills').textContent=kills;
  $('level').textContent='Lv.'+level;
  $('xp').textContent=xp+' / '+need;
