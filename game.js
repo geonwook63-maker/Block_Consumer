@@ -79,8 +79,10 @@ for(const [k,lv] of Object.entries(levels)){
  if(['bb','baseball','boomerang','rubber_ball'].includes(k)){
  projectiles.push({kind:k,x:p.x,y:p.y-10,target,damage,t:2,age:0,seen:new Set(),left:k==='rubber_ball'?Math.min(5,2+lv):1,ox:p.x,oy:p.y});
  }else if(k==='lego'||k==='glue'){zones.push({kind:k,x:target.x,y:target.y,r:55,t:3,tick:0,damage});}
- else {if(['fist','hammer','fly_swatter'].includes(k))targets=targets.slice(0,1);if(k==='megaphone'){let dir={right:0,left:Math.PI,back:-Math.PI/2,player:Math.PI/2}[p.dir];targets=targets.filter(e=>Math.cos(Math.atan2(e.y-p.y,e.x-p.x)-dir)>.55);
- effects.push({kind:'sound_wave',x:p.x,y:p.y,dir,r:w.range,t:waveDuration});
+ else {if(['fist','hammer','fly_swatter'].includes(k))targets=targets.slice(0,1);if(k==='megaphone'){let dir={right:0,left:Math.PI,back:-Math.PI/2,player:Math.PI/2}[p.dir];
+ const halfAngle=Math.acos(.55)*(.6+.1*(lv-1));
+ targets=targets.filter(e=>Math.cos(Math.atan2(e.y-p.y,e.x-p.x)-dir)>Math.cos(halfAngle));
+ effects.push({kind:'sound_wave',x:p.x,y:p.y,dir,halfAngle,r:w.range,t:waveDuration});
  }for(const e of targets){hit(e,damage);if(k==='frying_pan')stun(e,1);if(k==='hammer'&&!e.dead){let a=Math.atan2(e.y-p.y,e.x-p.x);move(e,Math.cos(a)*45,Math.sin(a)*45)}}if(k!=='megaphone')effects.push({x:p.x,y:p.y,t:.18,r:w.range});p.swing=.18;}
  cooldowns[k]=w.period;
 }
@@ -106,13 +108,20 @@ function drawWave(e){
  ctx.save();
  ctx.translate(e.x,e.y);
  ctx.rotate(e.dir);
+ const side=e.r*Math.tan(e.halfAngle);
+ ctx.beginPath();
+ ctx.moveTo(0,0);
+ ctx.lineTo(e.r,-side);
+ ctx.lineTo(e.r,side);
+ ctx.closePath();
+ ctx.clip();
  ctx.globalAlpha=Math.min(1,e.t/.16);
  if(wave)ctx.drawImage(wave,radius*.12,-radius*.835,radius*.88,radius*1.67);
  else{
   ctx.strokeStyle='#ffda36';
   ctx.lineWidth=4;
   for(const scale of [.4,.7,1]){
-   ctx.beginPath();ctx.arc(0,0,radius*scale,-.99,.99);ctx.stroke();
+   ctx.beginPath();ctx.arc(0,0,radius*scale,-e.halfAngle,e.halfAngle);ctx.stroke();
   }
  }
  ctx.restore();
