@@ -48,17 +48,17 @@ const dropSizes={xp:16,gold:18,first_aid:30,magnet:30,energy_drink:30};
 function dropLoot(e){
  drops.push({x:e.x,y:e.y,kind:'xp'});
  const offset=e.x>W-42?-22:22;
- if(Math.random()<.12)drops.push({x:e.x+offset,y:e.y,kind:'gold'});
+ if(Math.random()<.30)drops.push({x:e.x+offset,y:e.y,kind:'gold'});
  const roll=Math.random();
- const kind=roll<.035?'first_aid':roll<.055?'magnet':roll<.075?'energy_drink':null;
+ const kind=roll<.05?'first_aid':roll<.06?'magnet':roll<.07?'energy_drink':null;
  if(kind)drops.push({x:e.x,y:e.y>H-44?e.y-26:e.y+26,kind});
 }
 function collectLoot(dt){
  for(const d of drops){
   const n=dist(d,p);
-  if(n>=23){
-   if(n<90||d.pulled){
-    const step=Math.min(1,(d.pulled?560:240)*dt/n);
+  if(n>p.r){
+   if(d.pulled){
+    const step=Math.min(1,560*dt/n);
     d.x+=(p.x-d.x)*step;
     d.y+=(p.y-d.y)*step;
    }
