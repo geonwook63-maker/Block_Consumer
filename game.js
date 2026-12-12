@@ -128,7 +128,8 @@ for(const [k,lv] of Object.entries(levels)){
  let targets=enemies.filter(e=>!e.dead&&dist(e,p)<w.range+e.r).sort((a,b)=>dist(a,p)-dist(b,p));if(!targets.length)continue;
  let damage=w.damage*(1+.25*(lv-1));let target=targets[0];
  if(['bb','baseball','boomerang','rubber_ball'].includes(k)){
- projectiles.push({kind:k,x:p.x,y:p.y-10,target,damage,t:2,age:0,seen:new Set(),left:k==='rubber_ball'?Math.min(5,2+lv):1,ox:p.x,oy:p.y});
+ const size=k==='boomerang'?Math.round(topSize*.75*1.05**(lv-1)):24;
+ projectiles.push({kind:k,size,x:p.x,y:p.y-10,target,damage,t:2,age:0,seen:new Set(),left:k==='rubber_ball'?Math.min(5,2+lv):1,ox:p.x,oy:p.y});
  }else if(k==='lego'||k==='glue'){zones.push({kind:k,x:target.x,y:target.y,r:55,t:3,tick:0,damage});}
  else {if(['fist','hammer','fly_swatter'].includes(k))targets=targets.slice(0,1);if(k==='megaphone'){let dir={right:0,left:Math.PI,back:-Math.PI/2,player:Math.PI/2}[p.dir];
  const halfAngle=Math.acos(.55)*(.6+.1*(lv-1));
@@ -138,7 +139,7 @@ for(const [k,lv] of Object.entries(levels)){
  cooldowns[k]=w.period;
 }
 for(const z of zones){z.t-=dt;z.tick-=dt;if(z.kind==='lego'&&z.tick<=0){for(const e of enemies)if(!e.dead&&dist(z,e)<z.r+e.r)hit(e,z.damage);z.tick=.6}}zones=zones.filter(z=>z.t>0);
-for(const q of projectiles){q.t-=dt;q.age+=dt;if(q.kind==='boomerang'){let a=Math.atan2(q.target.y-q.oy,q.target.x-q.ox),u=Math.min(1,q.age/1.2),forward=Math.sin(Math.PI*u)*210,side=Math.sin(2*Math.PI*u)*55;q.x=q.ox+Math.cos(a)*forward-Math.sin(a)*side;q.y=q.oy+Math.sin(a)*forward+Math.cos(a)*side;for(const e of enemies)if(!e.dead&&!q.seen.has(e)&&dist(q,e)<e.r+12){q.seen.add(e);hit(e,q.damage)}if(u>=1)q.t=0;continue;}
+for(const q of projectiles){q.t-=dt;q.age+=dt;if(q.kind==='boomerang'){let a=Math.atan2(q.target.y-q.oy,q.target.x-q.ox),u=Math.min(1,q.age/1.2),forward=Math.sin(Math.PI*u)*210,side=Math.sin(2*Math.PI*u)*55;q.x=q.ox+Math.cos(a)*forward-Math.sin(a)*side;q.y=q.oy+Math.sin(a)*forward+Math.cos(a)*side;for(const e of enemies)if(!e.dead&&!q.seen.has(e)&&dist(q,e)<e.r+q.size/2){q.seen.add(e);hit(e,q.damage)}if(u>=1)q.t=0;continue;}
  let d=dist(q,q.target),step=420*dt;
  if(q.target.dead){
   // Finish the flight at the original target's last position.
@@ -179,7 +180,16 @@ function drawWave(e){
 }
 function draw(){ctx.fillStyle='#aab7ad';ctx.fillRect(0,0,W,H);for(let y=0;y<H;y+=32)for(let x=0;x<W;x+=32){if(asset('floor'))ctx.drawImage(asset((x/32+y/32)%2?'floor_a':'floor_b')||asset('floor'),x,y,32,32);else{ctx.strokeStyle='#98a69e';ctx.strokeRect(x,y,32,32)}}ctx.strokeStyle='#526c61';ctx.lineWidth=8;ctx.strokeRect(4,4,W-8,H-8);ctx.lineWidth=1;for(const o of fixtures){sprite(o.id,o.x,o.y,o.w,o.h,'#657d72');if(!asset(o.id)){ctx.fillStyle='#fff';ctx.font='14px sans-serif';ctx.fillText({shelf:'진열대',fridge:'냉장고',counter:'계산대'}[o.id],o.x+8,o.y+24)}}drawLoot();for(const z of zones){ctx.globalAlpha=.55;ctx.fillStyle=z.kind==='glue'?'#d9e9ac':'#e8a34b';ctx.beginPath();ctx.arc(z.x,z.y,z.r,0,7);ctx.fill();ctx.globalAlpha=1;sprite(z.kind,z.x-15,z.y-15,30,30,'#ddd')}let actors=[...enemies,...flying,p].sort((a,b)=>a.y-b.y);for(const e of actors){let is=e===p,id=is?p.dir:e.type==='boss'?'drunk':e.type;if(is&&!asset(id))id='player';if(is&&p.swing>0)id=p.dir==='left'?'player_attack_left':'player_attack_right';if(!is&&e.type==='enemy')id=p.x<e.x?'shouter_left':'shouter_right';let size=actorSize(e.type);ctx.globalAlpha=is&&p.inv>0&&Math.floor(p.inv*15)%2?.45:1;sprite(id,e.x-size/2,e.y-size+e.r,size,size,is?'#287caa':e.type==='boss'?'#8e435d':'#b9574c');ctx.globalAlpha=1;if(!is&&!e.dead){ctx.fillStyle='#30383a';ctx.fillRect(e.x-17,e.y-40,34,4);ctx.fillStyle='#ee795c';ctx.fillRect(e.x-17,e.y-40,34*e.hp/e.max,4)}}
 if(levels.drone)for(const d of dronePositions(levels.drone))sprite('drone',Math.round(d.x)-18,Math.round(d.y)-18,36,36,'#ddd');
-for(const q of projectiles){if(q.kind==='bb')sprite('bb_pellet',Math.round(q.x)-6,Math.round(q.y)-6,12,12,'#e0e5ff');else sprite(q.kind,q.x-12,q.y-12,24,24,'#ffd35a');}
+for(const q of projectiles){
+ if(q.kind==='boomerang'){
+  ctx.save();
+  ctx.translate(q.x,q.y);
+  ctx.rotate(q.age*2*Math.PI*3);
+  sprite(q.kind,-q.size/2,-q.size/2,q.size,q.size,'#ffd35a');
+  ctx.restore();
+ }else if(q.kind==='bb')sprite('bb_pellet',Math.round(q.x)-6,Math.round(q.y)-6,12,12,'#e0e5ff');
+ else sprite(q.kind,q.x-q.size/2,q.y-q.size/2,q.size,q.size,'#ffd35a');
+}
 if(levels.spinning_top)for(let i=0;i<levels.spinning_top;i++){
  const o=topPosition(i,levels.spinning_top);
  sprite('spinning_top',Math.round(o.x-topSize/2),Math.round(o.y-topSize/2),topSize,topSize,'#ddd');
