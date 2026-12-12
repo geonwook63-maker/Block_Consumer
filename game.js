@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id), c=$('game'), ctx=c.getContext('2d');ctx.imageSmoothingEnabled=false;
 const W=c.width,H=c.height, keys=new Set(), images=new Map();
 // Temporary balance values; tune here rather than in combat logic.
-const CONFIG={maxHp:200,duration:180,speed:210,crit:.05,critMultiplier:1.5,collision:.6, weapons:{fist:{name:'주먹',damage:20,range:62,period:.38},bat:{name:'배트',damage:30,range:95,period:.85}}};
+const CONFIG={maxHp:200,duration:180,bossSpawnRate:.3,speed:210,crit:.05,critMultiplier:1.5,collision:.6, weapons:{fist:{name:'주먹',damage:20,range:62,period:.38},bat:{name:'배트',damage:30,range:95,period:.85}}};
 Object.assign(CONFIG.weapons,{
  frying_pan:{name:'프라이팬',damage:16,range:85,period:.8},hammer:{name:'망치',damage:48,range:72,period:1.2},fly_swatter:{name:'파리채',damage:9,range:60,period:.2},boomerang:{name:'부메랑',damage:15,range:240,period:1.4},baseball:{name:'야구공',damage:42,range:300,period:1.7},bb:{name:'비비탄',damage:12,range:290,period:.35},megaphone:{name:'확성기',damage:25,range:150,period:1.3},rubber_ball:{name:'고무공',damage:14,range:240,period:1.25},spinning_top:{name:'팽이',damage:18,range:65,period:.6},drone:{name:'드론',damage:20,range:260,period:.8},lego:{name:'레고',damage:12,range:220,period:2.5},glue:{name:'본드',damage:0,range:220,period:2.5}});
 let cooldowns={}, projectiles=[],zones=[];
@@ -87,7 +87,19 @@ function hit(e,damage,canCrit=true){if(e.dead)return;let crit=canCrit&&Math.rand
 function stun(e,n){if(e.type!=='boss'&&!e.dead&&(e.immune||0)<=time){e.stun=time+n;e.immune=time+n+1}}
 function hurt(n){if(p.inv<=0){p.hp=Math.max(0,p.hp-n);p.inv=.65}}
 function finish(msg){ended=true;choosing=false;$('choices').hidden=true;$('result').textContent=msg;$('overlay').hidden=false}
-function update(dt){time+=dt;p.swing=Math.max(0,(p.swing||0)-dt);p.inv-=dt;let dx=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft')),dy=Number(keys.has('s')||keys.has('arrowdown'))-Number(keys.has('w')||keys.has('arrowup'));if(dx||dy){p.dir=Math.abs(dx)>Math.abs(dy)?dx>0?'right':'left':dy>0?'player':'back';let n=Math.hypot(dx,dy);move(p,dx/n*CONFIG.speed*dt,dy/n*CONFIG.speed*dt)}spawn-=dt;if(spawn<=0&&time<150&&enemies.length<100){spawnEnemy();spawn=Math.max(.3,1.1-time*.005)}if(time>=150&&!bossSpawned)bossSpawned=spawnEnemy(true);
+function updateSpawns(dt){
+ const interval=Math.max(.3,1.1-Math.min(time,CONFIG.duration)*.005);
+ spawn-=dt;
+ if(time>=CONFIG.duration&&!bossSpawned){
+  bossSpawned=spawnEnemy(true);
+  if(bossSpawned)spawn=interval/CONFIG.bossSpawnRate;
+ }
+ if(spawn<=0&&enemies.length<100){
+  spawnEnemy();
+  spawn=bossSpawned?interval/CONFIG.bossSpawnRate:interval;
+ }
+}
+function update(dt){time+=dt;p.swing=Math.max(0,(p.swing||0)-dt);p.inv-=dt;let dx=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft')),dy=Number(keys.has('s')||keys.has('arrowdown'))-Number(keys.has('w')||keys.has('arrowup'));if(dx||dy){p.dir=Math.abs(dx)>Math.abs(dy)?dx>0?'right':'left':dy>0?'player':'back';let n=Math.hypot(dx,dy);move(p,dx/n*CONFIG.speed*dt,dy/n*CONFIG.speed*dt)}updateSpawns(dt);
 for(const e of enemies){if(e.dead)continue;if((e.stun||0)>time)continue;let slow=zones.some(z=>z.kind==='glue'&&dist(z,e)<z.r)?.5:1;let d=dist(e,p),a=Math.atan2(p.y-e.y,p.x-e.x);if(d>(e.type==='coin'?150:e.r+p.r)){let ox=e.x,oy=e.y;move(e,Math.cos(a)*e.speed*slow*dt,Math.sin(a)*e.speed*slow*dt);if(Math.hypot(e.x-ox,e.y-oy)<e.speed*slow*dt*.25)move(e,Math.cos(a+Math.PI/2)*e.speed*slow*dt,Math.sin(a+Math.PI/2)*e.speed*slow*dt)}e.cd-=dt;if(e.type==='coin'&&d<190&&e.cd<=0){for(let j=-1;j<=1;j++)shots.push({x:e.x,y:e.y,vx:Math.cos(a+j*.22)*220,vy:Math.sin(a+j*.22)*220,t:2});e.cd=2.4}if(d<e.r+p.r+4)hurt(e.type==='boss'?18:8)}
 for(const s of shots){s.x+=s.vx*dt;s.y+=s.vy*dt;s.t-=dt;if(blocked(s.x,s.y,3))s.t=0;if(dist(s,p)<p.r+5){hurt(6);s.t=0}}shots=shots.filter(s=>s.t>0);
 for(const [k,lv] of Object.entries(levels)){
@@ -136,7 +148,7 @@ for(const q of projectiles){q.t-=dt;q.age+=dt;if(q.kind==='boomerang'){let a=Mat
  }
  if(d<=step+q.target.r){let e=q.target;hit(e,q.damage);if(q.kind==='baseball')stun(e,.5);q.seen.add(e);q.left--;if(q.left>0){q.target=enemies.filter(e=>!e.dead&&!q.seen.has(e)&&dist(q,e)<180).sort((a,b)=>dist(a,q)-dist(b,q))[0];if(!q.target)q.t=0;}else q.t=0;}else{q.x+=(q.target.x-q.x)/d*step;q.y+=(q.target.y-q.y)/d*step;}}
 projectiles=projectiles.filter(q=>q.t>0);
-for(const f of flying){let n=Math.max(1,Math.ceil(Math.hypot(f.vx,f.vy)*dt/8));for(let i=0;i<n;i++){f.x+=f.vx*dt/n;f.y+=f.vy*dt/n;if(blocked(f.x,f.y,10)||f.x<0||f.x>W||f.y<0||f.y>H){f.t=0;break}for(const e of enemies)if(!e.dead&&!f.seen.has(e)&&dist(f,e)<f.r+e.r){f.seen.add(e);hit(e,f.damage,false)}}f.t-=dt}flying=flying.filter(f=>f.t>0);enemies=enemies.filter(e=>!e.dead);collectLoot(dt);if(xp>=need&&!choosing){xp-=need;level++;need+=4;showChoices()}effects.forEach(e=>e.t-=dt);effects=effects.filter(e=>e.t>0);if(p.hp<=0)finish('게임 오버 · '+kills+'명 제압');else if(bossSpawned&&!enemies.some(e=>e.type==='boss'))finish('편의점 의뢰 완료! · '+kills+'명 제압');else if(time>=CONFIG.duration)finish('시간 초과 · 보스 제압 실패')}
+for(const f of flying){let n=Math.max(1,Math.ceil(Math.hypot(f.vx,f.vy)*dt/8));for(let i=0;i<n;i++){f.x+=f.vx*dt/n;f.y+=f.vy*dt/n;if(blocked(f.x,f.y,10)||f.x<0||f.x>W||f.y<0||f.y>H){f.t=0;break}for(const e of enemies)if(!e.dead&&!f.seen.has(e)&&dist(f,e)<f.r+e.r){f.seen.add(e);hit(e,f.damage,false)}}f.t-=dt}flying=flying.filter(f=>f.t>0);enemies=enemies.filter(e=>!e.dead);collectLoot(dt);if(xp>=need&&!choosing){xp-=need;level++;need+=4;showChoices()}effects.forEach(e=>e.t-=dt);effects=effects.filter(e=>e.t>0);if(p.hp<=0)finish('게임 오버 · '+kills+'명 제압');else if(bossSpawned&&!enemies.some(e=>e.type==='boss'))finish('편의점 의뢰 완료! · '+kills+'명 제압');}
 function showChoices(){choosing=true;let el=$('choices');el.hidden=false;el.innerHTML='<h2>LEVEL UP · Lv.'+level+'</h2><p>새 무기를 획득하거나 기존 무기를 강화하세요</p>';let pool=Object.keys(CONFIG.weapons).filter(k=>(levels[k]||0)<5);let options=[];while(pool.length&&options.length<3)options.push(pool.splice(Math.floor(Math.random()*pool.length),1)[0]);for(const k of options){let b=document.createElement('button');b.innerHTML='<img src="'+icons+k+'.png">'+CONFIG.weapons[k].name+' · '+(levels[k]?'Lv.'+(levels[k]+1):'신규 획득');b.onclick=()=>{levels[k]=(levels[k]||0)+1;choosing=false;el.hidden=true};el.append(b)}if(!options.length){let b=document.createElement('button');b.textContent='계속';b.onclick=()=>{choosing=false;el.hidden=true};el.append(b)}}
 function sprite(id,x,y,w,h,color){let im=asset(id);if(im)ctx.drawImage(im,x,y,w,h);else{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);ctx.strokeStyle='#35464a';ctx.strokeRect(x,y,w,h)}}
 const waveDuration=.4;
@@ -173,7 +185,9 @@ if(levels.spinning_top)for(let i=0;i<levels.spinning_top;i++){
  sprite('spinning_top',Math.round(o.x-topSize/2),Math.round(o.y-topSize/2),topSize,topSize,'#ddd');
 }
 let hy=Math.max(4,p.y-57);ctx.fillStyle='#182329';ctx.fillRect(p.x-24,hy,48,7);ctx.fillStyle=p.hp>CONFIG.maxHp*.3?'#69e394':'#ff6969';ctx.fillRect(p.x-23,hy+1,46*p.hp/CONFIG.maxHp,5);ctx.strokeStyle='#fff';ctx.strokeRect(p.x-24,hy,48,7);
-for(const s of shots){ctx.fillStyle='#e9bc4d';ctx.beginPath();ctx.arc(s.x,s.y,5,0,7);ctx.fill()}for(const e of effects){if(e.kind==='sound_wave'){drawWave(e);continue}ctx.strokeStyle='#fff0a0';ctx.fillStyle=e.color||'#fff';if(e.r){ctx.beginPath();ctx.arc(e.x,e.y,e.r,0,7);ctx.stroke()}else{if(asset('impact')&&e.t>.22)ctx.drawImage(asset('impact'),e.x-24,e.y-40,48,48);ctx.font='bold 15px sans-serif';ctx.fillText(e.text,e.x-15,e.y-28-(.35-e.t)*40)}}if(paused){ctx.fillStyle='#0008';ctx.fillRect(0,0,W,H);ctx.fillStyle='#fff';ctx.font='bold 32px sans-serif';ctx.fillText('일시정지',410,300)}$('charge').textContent=Math.floor(p.charge)+'%';$('energy').value=p.charge;let t=Math.max(0,Math.ceil(CONFIG.duration-time));$('time').textContent=`${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`;$('kills').textContent=kills;
+for(const s of shots){ctx.fillStyle='#e9bc4d';ctx.beginPath();ctx.arc(s.x,s.y,5,0,7);ctx.fill()}for(const e of effects){if(e.kind==='sound_wave'){drawWave(e);continue}ctx.strokeStyle='#fff0a0';ctx.fillStyle=e.color||'#fff';if(e.r){ctx.beginPath();ctx.arc(e.x,e.y,e.r,0,7);ctx.stroke()}else{if(asset('impact')&&e.t>.22)ctx.drawImage(asset('impact'),e.x-24,e.y-40,48,48);ctx.font='bold 15px sans-serif';ctx.fillText(e.text,e.x-15,e.y-28-(.35-e.t)*40)}}if(paused){ctx.fillStyle='#0008';ctx.fillRect(0,0,W,H);ctx.fillStyle='#fff';ctx.font='bold 32px sans-serif';ctx.fillText('일시정지',410,300)}$('charge').textContent=Math.floor(p.charge)+'%';$('energy').value=p.charge;
+ $('phase').textContent=bossSpawned?'보스전 경과':'남은 시간';
+ let t=bossSpawned?Math.floor(time-CONFIG.duration):Math.max(0,Math.ceil(CONFIG.duration-time));$('time').textContent=`${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`;$('kills').textContent=kills;
  $('level').textContent='Lv.'+level;
  $('xp').textContent=xp+' / '+need;
  $('experience').max=need;
