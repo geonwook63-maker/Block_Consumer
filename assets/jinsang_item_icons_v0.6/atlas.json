@@ -1,0 +1,463 @@
+{
+  "width": 448,
+  "height": 384,
+  "frameSize": 64,
+  "items": [
+    {
+      "id": "fist",
+      "name": "주먹",
+      "category": "melee",
+      "file": "fist.png",
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 64,
+        "h": 64
+      }
+    },
+    {
+      "id": "bat",
+      "name": "배트",
+      "category": "melee",
+      "file": "bat.png",
+      "frame": {
+        "x": 64,
+        "y": 0,
+        "w": 64,
+        "h": 64
+      }
+    },
+    {
+      "id": "frying_pan",
+      "name": "프라이팬",
+      "category": "melee",
+      "file": "frying_pan.png",
+      "frame": {
+        "x": 128,
+        "y": 0,
+        "w": 64,
+        "h": 64
+      }
+    },
+    {
+      "id": "hammer",
+      "name": "망치",
+      "category": "melee",
+      "file": "hammer.png",
+      "frame": {
+        "x": 192,
+        "y": 0,
+        "w": 64,
+        "h": 64
+      }
+    },
+    {
+      "id": "fly_swatter",
+      "name": "파리채",
+      "category": "melee",
+      "file": "fly_swatter.png",
+      "frame": {
+        "x": 256,
+        "y": 0,
+        "w": 64,
+        "h": 64
+      }
+    },
+    {
+      "id": "boomerang",
+      "name": "부메랑",
+      "category": "ranged",
+      "file": "boomerang.png",
+      "frame": {
+        "x": 320,
+        "y": 0,
+        "w": 64,
+        "h": 64
+      }
+    },
+    {
+      "id": "baseball",
+      "name": "야구공",
+      "category": "ranged",
+      "file": "baseball.png",
+      "frame": {
+        "x": 384,
+        "y": 0,
+        "w": 64,
+        "h": 64
+      }
+    },
+    {
+      "id": "bb",
+      "name": "비비탄",
+      "category": "ranged",
+      "file": "bb.png",
+      "frame": {
+        "x": 0,
+        "y": 64,
+        "w": 64,
+        "h": 64
+      }
+    },
+    {
+      "id": "megaphone",
+      "name": "확성기",
+      "category": "ranged",
+      "file": "megaphone.png",
+      "frame": {
+        "x": 64,
+        "y": 64,
+        "w": 64,
+        "h": 64
+      }
+    },
+    {
+      "id": "rubber_ball",
+      "name": "고무공",
+      "category": "ranged",
+      "file": "rubber_ball.png",
+      "frame": {
+        "x": 128,
+        "y": 64,
+        "w": 64,
+        "h": 64
+      }
+    },
+    {
+      "id": "spinning_top",
+      "name": "팽이",
+      "category": "orbital",
+      "file": "spinning_top.png",
+      "frame": {
+        "x": 192,
+        "y": 64,
+        "w": 64,
+        "h": 64
+      }
+    },
+    {
+      "id": "drone",
+      "name": "드론",
+      "category": "orbital",
+      "file": "drone.png",
+      "frame": {
+        "x": 256,
+        "y": 64,
+        "w": 64,
+        "h": 64
+      }
+    },
+    {
+      "id": "lego",
+      "name": "레고",
+      "category": "ground",
+      "file": "lego.png",
+      "frame": {
+        "x": 320,
+        "y": 64,
+        "w": 64,
+        "h": 64
+      }
+    },
+    {
+      "id": "glue",
+      "name": "본드",
+      "category": "ground",
+      "file": "glue.png",
+      "frame": {
+        "x": 384,
+        "y": 64,
+        "w": 64,
+        "h": 64
+      }
+    },
+    {
+      "id": "dictionary",
+      "name": "사전",
+      "category": "support",
+      "file": "dictionary.png",
+      "frame": {
+        "x": 0,
+        "y": 128,
+        "w": 64,
+        "h": 64
+      }
+    },
+    {
+      "id": "battery",
+      "name": "배터리",
+      "category": "support",
+      "file": "battery.png",
+      "frame": {
+        "x": 64,
+        "y": 128,
+        "w": 64,
+        "h": 64
+      }
+    },
+    {
+      "id": "pot_lid",
+      "name": "냄비뚜껑",
+      "category": "support",
+      "file": "pot_lid.png",
+      "frame": {
+        "x": 128,
+        "y": 128,
+        "w": 64,
+        "h": 64
+      }
+    },
+    {
+      "id": "stopwatch",
+      "name": "스톱워치",
+      "category": "support",
+      "file": "stopwatch.png",
+      "frame": {
+        "x": 192,
+        "y": 128,
+        "w": 64,
+        "h": 64
+      }
+    },
+    {
+      "id": "sneakers",
+      "name": "운동화",
+      "category": "support",
+      "file": "sneakers.png",
+      "frame": {
+        "x": 256,
+        "y": 128,
+        "w": 64,
+        "h": 64
+      }
+    },
+    {
+      "id": "sonic_knuckle",
+      "name": "음파 너클",
+      "category": "fusion",
+      "file": "sonic_knuckle.png",
+      "frame": {
+        "x": 320,
+        "y": 128,
+        "w": 64,
+        "h": 64
+      }
+    },
+    {
+      "id": "mjolnir",
+      "name": "묠니르",
+      "category": "fusion",
+      "file": "mjolnir.png",
+      "frame": {
+        "x": 384,
+        "y": 128,
+        "w": 64,
+        "h": 64
+      }
+    },
+    {
+      "id": "slime_ball",
+      "name": "슬라임볼",
+      "category": "fusion",
+      "file": "slime_ball.png",
+      "frame": {
+        "x": 0,
+        "y": 192,
+        "w": 64,
+        "h": 64
+      }
+    },
+    {
+      "id": "reflect_top",
+      "name": "반사 팽이",
+      "category": "fusion",
+      "file": "reflect_top.png",
+      "frame": {
+        "x": 64,
+        "y": 192,
+        "w": 64,
+        "h": 64
+      }
+    },
+    {
+      "id": "magic_pitch",
+      "name": "마구",
+      "category": "fusion",
+      "file": "magic_pitch.png",
+      "frame": {
+        "x": 128,
+        "y": 192,
+        "w": 64,
+        "h": 64
+      }
+    },
+    {
+      "id": "bb_drone",
+      "name": "비비탄 드론",
+      "category": "fusion",
+      "file": "bb_drone.png",
+      "frame": {
+        "x": 192,
+        "y": 192,
+        "w": 64,
+        "h": 64
+      }
+    },
+    {
+      "id": "aluminum_bat",
+      "name": "알루미늄 배트",
+      "category": "fusion",
+      "file": "aluminum_bat.png",
+      "frame": {
+        "x": 256,
+        "y": 192,
+        "w": 64,
+        "h": 64
+      }
+    },
+    {
+      "id": "magnet",
+      "name": "자석",
+      "category": "field",
+      "file": "magnet.png",
+      "frame": {
+        "x": 320,
+        "y": 192,
+        "w": 64,
+        "h": 64
+      }
+    },
+    {
+      "id": "first_aid",
+      "name": "구급상자",
+      "category": "field",
+      "file": "first_aid.png",
+      "frame": {
+        "x": 384,
+        "y": 192,
+        "w": 64,
+        "h": 64
+      }
+    },
+    {
+      "id": "energy_drink",
+      "name": "에너지 드링크",
+      "category": "field",
+      "file": "energy_drink.png",
+      "frame": {
+        "x": 0,
+        "y": 256,
+        "w": 64,
+        "h": 64
+      }
+    },
+    {
+      "id": "crit_chance",
+      "name": "치명타 확률",
+      "category": "passive",
+      "file": "crit_chance.png",
+      "frame": {
+        "x": 64,
+        "y": 256,
+        "w": 64,
+        "h": 64
+      }
+    },
+    {
+      "id": "max_hp",
+      "name": "추가 체력",
+      "category": "passive",
+      "file": "max_hp.png",
+      "frame": {
+        "x": 128,
+        "y": 256,
+        "w": 64,
+        "h": 64
+      }
+    },
+    {
+      "id": "gold_gain",
+      "name": "골드 획득",
+      "category": "passive",
+      "file": "gold_gain.png",
+      "frame": {
+        "x": 192,
+        "y": 256,
+        "w": 64,
+        "h": 64
+      }
+    },
+    {
+      "id": "xp_gain",
+      "name": "경험치 획득",
+      "category": "passive",
+      "file": "xp_gain.png",
+      "frame": {
+        "x": 256,
+        "y": 256,
+        "w": 64,
+        "h": 64
+      }
+    },
+    {
+      "id": "projectile_size",
+      "name": "투사체 크기",
+      "category": "passive",
+      "file": "projectile_size.png",
+      "frame": {
+        "x": 320,
+        "y": 256,
+        "w": 64,
+        "h": 64
+      }
+    },
+    {
+      "id": "attack_power",
+      "name": "공격력",
+      "category": "passive",
+      "file": "attack_power.png",
+      "frame": {
+        "x": 384,
+        "y": 256,
+        "w": 64,
+        "h": 64
+      }
+    },
+    {
+      "id": "zone_size",
+      "name": "장판 범위",
+      "category": "passive",
+      "file": "zone_size.png",
+      "frame": {
+        "x": 0,
+        "y": 320,
+        "w": 64,
+        "h": 64
+      }
+    },
+    {
+      "id": "zone_duration",
+      "name": "장판 지속 시간",
+      "category": "passive",
+      "file": "zone_duration.png",
+      "frame": {
+        "x": 64,
+        "y": 320,
+        "w": 64,
+        "h": 64
+      }
+    },
+    {
+      "id": "collision_damage",
+      "name": "충돌 대미지",
+      "category": "passive",
+      "file": "collision_damage.png",
+      "frame": {
+        "x": 128,
+        "y": 320,
+        "w": 64,
+        "h": 64
+      }
+    }
+  ]
+}

@@ -1,0 +1,314 @@
+{
+  "version": "0.2",
+  "atlas": "atlas.png",
+  "sprites": {
+    "player_front": {
+      "file": "characters/player_front.png",
+      "width": 64,
+      "height": 64,
+      "anchor": [
+        0.5,
+        1.0
+      ],
+      "atlas_rect": [
+        8,
+        16,
+        64,
+        64
+      ]
+    },
+    "player_right": {
+      "file": "characters/player_right.png",
+      "width": 64,
+      "height": 64,
+      "anchor": [
+        0.5,
+        1.0
+      ],
+      "atlas_rect": [
+        88,
+        16,
+        64,
+        64
+      ]
+    },
+    "player_back": {
+      "file": "characters/player_back.png",
+      "width": 64,
+      "height": 64,
+      "anchor": [
+        0.5,
+        1.0
+      ],
+      "atlas_rect": [
+        168,
+        16,
+        64,
+        64
+      ]
+    },
+    "player_attack_right": {
+      "file": "characters/player_attack_right.png",
+      "width": 64,
+      "height": 64,
+      "anchor": [
+        0.5,
+        1.0
+      ],
+      "atlas_rect": [
+        248,
+        16,
+        64,
+        64
+      ]
+    },
+    "shouter_front": {
+      "file": "characters/shouter_front.png",
+      "width": 64,
+      "height": 64,
+      "anchor": [
+        0.5,
+        1.0
+      ],
+      "atlas_rect": [
+        328,
+        16,
+        64,
+        64
+      ]
+    },
+    "shouter_right": {
+      "file": "characters/shouter_right.png",
+      "width": 64,
+      "height": 64,
+      "anchor": [
+        0.5,
+        1.0
+      ],
+      "atlas_rect": [
+        8,
+        96,
+        64,
+        64
+      ]
+    },
+    "drunk_front": {
+      "file": "characters/drunk_front.png",
+      "width": 64,
+      "height": 64,
+      "anchor": [
+        0.5,
+        1.0
+      ],
+      "atlas_rect": [
+        88,
+        96,
+        64,
+        64
+      ]
+    },
+    "coin_front": {
+      "file": "characters/coin_front.png",
+      "width": 64,
+      "height": 64,
+      "anchor": [
+        0.5,
+        1.0
+      ],
+      "atlas_rect": [
+        168,
+        96,
+        64,
+        64
+      ]
+    },
+    "bat": {
+      "file": "items/bat.png",
+      "width": 48,
+      "height": 48,
+      "anchor": [
+        0.5,
+        1.0
+      ],
+      "atlas_rect": [
+        256,
+        112,
+        48,
+        48
+      ]
+    },
+    "pan": {
+      "file": "items/pan.png",
+      "width": 48,
+      "height": 48,
+      "anchor": [
+        0.5,
+        1.0
+      ],
+      "atlas_rect": [
+        336,
+        112,
+        48,
+        48
+      ]
+    },
+    "boomerang": {
+      "file": "items/boomerang.png",
+      "width": 48,
+      "height": 48,
+      "anchor": [
+        0.5,
+        1.0
+      ],
+      "atlas_rect": [
+        16,
+        192,
+        48,
+        48
+      ]
+    },
+    "magnetic_bat": {
+      "file": "items/magnetic_bat.png",
+      "width": 48,
+      "height": 48,
+      "anchor": [
+        0.5,
+        1.0
+      ],
+      "atlas_rect": [
+        96,
+        192,
+        48,
+        48
+      ]
+    },
+    "shelf": {
+      "file": "props/shelf.png",
+      "width": 80,
+      "height": 80,
+      "anchor": [
+        0.5,
+        1.0
+      ],
+      "atlas_rect": [
+        160,
+        160,
+        80,
+        80
+      ]
+    },
+    "fridge": {
+      "file": "props/fridge.png",
+      "width": 80,
+      "height": 80,
+      "anchor": [
+        0.5,
+        1.0
+      ],
+      "atlas_rect": [
+        240,
+        160,
+        80,
+        80
+      ]
+    },
+    "counter": {
+      "file": "props/counter.png",
+      "width": 80,
+      "height": 80,
+      "anchor": [
+        0.5,
+        1.0
+      ],
+      "atlas_rect": [
+        320,
+        160,
+        80,
+        80
+      ]
+    },
+    "impact": {
+      "file": "effects/impact.png",
+      "width": 64,
+      "height": 64,
+      "anchor": [
+        0.5,
+        1.0
+      ],
+      "atlas_rect": [
+        8,
+        256,
+        64,
+        64
+      ]
+    },
+    "player_left": {
+      "file": "characters/player_left.png",
+      "width": 64,
+      "height": 64,
+      "anchor": [
+        0.5,
+        1.0
+      ],
+      "atlas_rect": [
+        88,
+        256,
+        64,
+        64
+      ]
+    },
+    "player_attack_left": {
+      "file": "characters/player_attack_left.png",
+      "width": 64,
+      "height": 64,
+      "anchor": [
+        0.5,
+        1.0
+      ],
+      "atlas_rect": [
+        168,
+        256,
+        64,
+        64
+      ]
+    },
+    "shouter_left": {
+      "file": "characters/shouter_left.png",
+      "width": 64,
+      "height": 64,
+      "anchor": [
+        0.5,
+        1.0
+      ],
+      "atlas_rect": [
+        248,
+        256,
+        64,
+        64
+      ]
+    },
+    "floor_a": {
+      "file": "tiles/floor_a.png",
+      "width": 32,
+      "height": 32,
+      "atlas_rect": [
+        344,
+        288,
+        32,
+        32
+      ]
+    },
+    "floor_b": {
+      "file": "tiles/floor_b.png",
+      "width": 32,
+      "height": 32,
+      "atlas_rect": [
+        24,
+        368,
+        32,
+        32
+      ]
+    }
+  },
+  "animation_status": "static poses only; no walking frame sequences"
+}
