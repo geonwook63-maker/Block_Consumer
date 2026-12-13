@@ -56,3 +56,10 @@ progress::-moz-progress-bar{background:var(--fill)}
  main{padding:0 6px}
 }
 @media(max-width:410px){.hud .meter img{display:none}}
+
+.playfield{overflow:hidden}
+#choices #reroll{display:block;margin:10px auto;width:auto;min-width:132px;padding:8px 18px;color:#abffe0;border-color:#69bd9f;background:#163735}
+#choices button:not(:disabled):hover{border-color:#ffdb7b;background:#374c48}
+#charge.charged{color:#13272f;background:#ffda69;padding:0 4px;border-radius:3px}
+.meter:has(.charged) img{filter:drop-shadow(0 0 5px #ffc438)}
+@media(prefers-reduced-motion:reduce){#game{transform:none!important}}
