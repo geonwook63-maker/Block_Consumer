@@ -2,9 +2,37 @@
 const $=id=>document.getElementById(id), c=$('game'), ctx=c.getContext('2d');ctx.imageSmoothingEnabled=false;
 const W=c.width,H=c.height, keys=new Set(), images=new Map();
 // Temporary balance values; tune here rather than in combat logic.
-const CONFIG={maxHp:200,duration:180,enemyCount:400,pickupRadius:20,bossSpawnRate:.3,speed:210,crit:.05,critMultiplier:1.5,collision:.6, weapons:{fist:{name:'주먹',damage:18,range:62,period:0.5},bat:{name:'배트',damage:26,range:95,period:1}}};
-Object.assign(CONFIG.weapons,{
- frying_pan:{name:'프라이팬',damage:14,range:85,period:1},hammer:{name:'망치',damage:42,range:72,period:1.4},fly_swatter:{name:'파리채',damage:7,range:60,period:0.3},boomerang:{name:'부메랑',damage:15,range:240,period:1.4},baseball:{name:'야구공',damage:36,range:300,period:1.7},bb:{name:'비비탄',damage:10,range:290,period:0.5},megaphone:{name:'확성기',damage:22,range:150,period:1.5},rubber_ball:{name:'고무공',damage:12,range:240,period:1.4},spinning_top:{name:'팽이',damage:16,range:65,period:0.8},drone:{name:'드론',damage:18,range:260,period:1},lego:{name:'레고',damage:12,range:220,period:2.5},glue:{name:'본드',damage:0,range:220,period:2.5}});
+const CONFIG={maxHp:150,duration:180,enemyCount:400,pickupRadius:20,bossSpawnRate:.3,speed:210,crit:.05,critMultiplier:1.5,collision:.6, weapons:{
+ fist:{name:"주먹",range:62,damage:18,period:0.5,damageGrowth:0.11,speedGrowth:0.05},
+ bat:{name:"배트",range:95,damage:26,period:1,damageGrowth:0.12,speedGrowth:0.03},
+ frying_pan:{name:"프라이팬",range:85,damage:14,period:1,damageGrowth:0.14,speedGrowth:0},
+ hammer:{name:"망치",range:72,damage:42,period:1.4,damageGrowth:0.12,speedGrowth:0},
+ fly_swatter:{name:"파리채",range:60,damage:7,period:0.3,damageGrowth:0.14,speedGrowth:0.1},
+ boomerang:{name:"부메랑",range:240,damage:15,period:1.4,damageGrowth:0.13,speedGrowth:0},
+ baseball:{name:"야구공",range:300,damage:36,period:1.7,damageGrowth:0.11,speedGrowth:0},
+ bb:{name:"비비탄",range:290,damage:10,period:0.5,damageGrowth:0.1,speedGrowth:0.05},
+ megaphone:{name:"확성기",range:150,damage:22,period:1.5,damageGrowth:0.14,speedGrowth:0.02},
+ rubber_ball:{name:"고무공",range:240,damage:12,period:1.4,damageGrowth:0.08,speedGrowth:0},
+ spinning_top:{name:"팽이",range:65,damage:16,period:0.8,damageGrowth:0,speedGrowth:0},
+ drone:{name:"드론",range:260,damage:18,period:1,damageGrowth:0,speedGrowth:0},
+ lego:{name:"레고",range:220,damage:6,period:2.5,damageGrowth:0,speedGrowth:0},
+ glue:{name:"본드",range:220,damage:0,period:2.5,damageGrowth:0,speedGrowth:0}
+}};
+// block_consumer_weapon_growth.xlsx — all increases use the level 1 base.
+function weaponStats(k,lv){
+ const base=CONFIG.weapons[k], upgrades=lv-1;
+ const at24=Math.floor(lv/2), at35=Math.floor(upgrades/2);
+ const speedBonus=k==='drone'?.1*at24:base.speedGrowth*upgrades;
+ const w={...base,damage:base.damage*(1+base.damageGrowth*upgrades),
+  period:base.period/(1+speedBonus)};
+ switch(k){
+  case 'rubber_ball': w.targets=3+at35; break;
+  case 'drone': w.count=1+at35; break;
+  case 'lego': w.radius=50*(1+.1*at24); w.lifetime=3+.6*at35; break;
+  case 'glue': w.radius=50; w.lifetime=3+.5*at35; w.slow=.5+.05*upgrades; break;
+ }
+ return w;
+}
 let cooldowns={}, projectiles=[],zones=[];
 const aliases={floor:['floor_a','floor','floor_1','floor_tile','tile_floor','floor_tile_1'],shelf:['shelf','store_shelf','rack'],fridge:['fridge','refrigerator','cooler'],counter:['counter','checkout','cash_register'],player:['player_front','player_down','player_idle_front','player'],back:['player_back','player_up'],left:['player_left'],right:['player_right'],enemy:['shouter_front','enemy_front','enemy_shout_front','shout_front','shouting_front','angry_customer_front','enemy'],drunk:['drunk_front','enemy_drunk_front','drunk'],coin:['coin_villain_front','enemy_coin_front','coin_front'],fist:['fist'],bat:['bat']};
 function asset(id){return (aliases[id]||[id]).map(k=>images.get(k)).find(Boolean)}
@@ -23,8 +51,7 @@ function topPosition(i,count){
  const angle=time*3+i*2*Math.PI/count;
  return {x:p.x+Math.cos(angle)*topRadius,y:p.y+Math.sin(angle)*topRadius};
 }
-function dronePositions(lv){
- const count=Math.ceil(lv/2);
+function dronePositions(count){
  return Array.from({length:count},(_,i)=>{
   const angle=time*1.6+i*2*Math.PI/count;
   return {x:clamp(p.x+Math.cos(angle)*48,18,W-18),y:clamp(p.y-39+Math.sin(angle)*29,playTop+18,H-18)};
@@ -101,7 +128,12 @@ function updateZones(dt){
   if(z.kind==='glue'){
    const until=time+Math.min(0,z.t)+.5;
    for(const e of enemies){
-    if(!e.dead&&dist(z,e)<=z.r+e.r)e.slowUntil=Math.max(e.slowUntil||0,until);
+    if(!e.dead&&dist(z,e)<=z.r+e.r){
+     if(!(e.slowUntil>time)||z.slow>=e.slow){
+      e.slow=z.slow;
+      e.slowUntil=until;
+     }
+    }
    }
   }
   if(z.t>1e-8&&z.kind==='lego'&&z.tick<=0){
@@ -114,7 +146,7 @@ function updateZones(dt){
 function drawGroundZones(){
  for(const z of zones){
   if(z.flight>0)continue;
-  const spread=Math.min(1,(3-z.t)/.16);
+  const spread=Math.min(1,(z.lifetime-z.t)/.16);
   const radius=Math.round(z.r*(1-.65*(1-spread)**3));
   ctx.save();
   ctx.globalAlpha=Math.min(1,z.t/.25)*(z.kind==='glue'?.85:1);
@@ -189,7 +221,7 @@ function updateEnemy(e,dt){
  if(e.phase==='move'){
   e.aim=angle;
   if(d>spec.range){
-   const step=e.speed*dt*(time<e.slowUntil ? .5 : 1);
+   const step=e.speed*dt*(time<e.slowUntil ? 1-e.slow : 1);
    move(e,Math.cos(angle)*step,Math.sin(angle)*step);
    return;
   }
@@ -250,44 +282,47 @@ function update(dt){
 for(const e of enemies)updateEnemy(e,dt);
 for(const s of shots){s.x+=s.vx*dt;s.y+=s.vy*dt;s.t-=dt;if(blocked(s.x,s.y,3))s.t=0;if(dist(s,p)<p.r+5){hurt(6);s.t=0}}shots=shots.filter(s=>s.t>0);
 for(const [k,lv] of Object.entries(levels)){
- let w=CONFIG.weapons[k];cooldowns[k]=(cooldowns[k]||0)-dt;if(cooldowns[k]>0)continue;
+  cooldowns[k]=(cooldowns[k]||0)-dt;
+ if(cooldowns[k]>1e-9)continue;
+ const w=weaponStats(k,lv);
+ const nextAttack=w.period+(cooldowns[k]>-dt ? cooldowns[k] : 0);
  if(k==='spinning_top'){
   let contact=false;
   for(let i=0;i<lv;i++){
    const o=topPosition(i,lv);
    for(const e of enemies)if(!e.dead&&dist(o,e)<topSize/2+e.r){hit(e,w.damage);contact=true}
   }
-  if(contact)cooldowns[k]=w.period;
+  if(contact)cooldowns[k]=nextAttack;
   continue;
  }
  if(k==='drone'){
   const assigned=new Set();
-  for(const pos of dronePositions(lv)){
+  for(const pos of dronePositions(w.count)){
    const nearby=enemies.filter(e=>!e.dead&&dist(e,pos)<w.range+e.r).sort((a,b)=>dist(a,pos)-dist(b,pos));
    const target=nearby.find(e=>!assigned.has(e))||nearby[0];
    if(!target)continue;
    assigned.add(target);
    projectiles.push({kind:'bb',...pos,target,damage:w.damage,t:2,age:0,seen:new Set(),left:1});
   }
-  if(assigned.size)cooldowns[k]=w.period;
+  if(assigned.size)cooldowns[k]=nextAttack;
   continue;
  }
  let targets=enemies.filter(e=>!e.dead&&dist(e,p)<w.range+e.r).sort((a,b)=>dist(a,p)-dist(b,p));if(!targets.length)continue;
- let damage=w.damage*(1+.25*(lv-1));let target=targets[0];
+ const damage=w.damage;let target=targets[0];
  if(['bb','baseball','boomerang','rubber_ball'].includes(k)){
  const size=k==='boomerang'?Math.round(topSize*.75*1.05**(lv-1)):24;
- projectiles.push({kind:k,size,x:p.x,y:p.y-10,target,damage,t:2,age:0,seen:new Set(),left:k==='rubber_ball'?Math.min(5,2+lv):1,ox:p.x,oy:p.y});
+ projectiles.push({kind:k,size,x:p.x,y:p.y-10,target,damage,t:2,age:0,seen:new Set(),left:w.targets||1,ox:p.x,oy:p.y});
  }else if(k==='lego'||k==='glue'){
   const duration=.22+dist(p,target)/1200;
   zones.push({kind:k,x:target.x,y:target.y,ox:p.x,oy:p.y-20,
-   flight:duration,duration,r:50,t:3,tick:0,damage});
+   flight:duration,duration,r:w.radius,t:w.lifetime,lifetime:w.lifetime,slow:w.slow,tick:0,damage});
  }
  else {if(['fist','hammer','fly_swatter'].includes(k))targets=targets.slice(0,1);if(k==='megaphone'){let dir={right:0,left:Math.PI,back:-Math.PI/2,player:Math.PI/2}[p.dir];
  const halfAngle=Math.acos(.55)*(.6+.1*(lv-1));
  targets=targets.filter(e=>Math.cos(Math.atan2(e.y-p.y,e.x-p.x)-dir)>Math.cos(halfAngle));
  effects.push({kind:'sound_wave',x:p.x,y:p.y,dir,halfAngle,r:w.range,t:waveDuration});
  }for(const e of targets){hit(e,damage);if(k==='frying_pan')stun(e,1);if(k==='hammer'&&!e.dead){let a=Math.atan2(e.y-p.y,e.x-p.x);move(e,Math.cos(a)*45,Math.sin(a)*45)}}if(k!=='megaphone')effects.push({x:p.x,y:p.y,t:.18,r:w.range});p.swing=.18;}
- cooldowns[k]=w.period;
+ cooldowns[k]=nextAttack;
 }
 updateZones(dt);
 for(const q of projectiles){q.t-=dt;q.age+=dt;if(q.kind==='boomerang'){let a=Math.atan2(q.target.y-q.oy,q.target.x-q.ox),u=Math.min(1,q.age/1.2),forward=Math.sin(Math.PI*u)*210,side=Math.sin(2*Math.PI*u)*55;q.x=q.ox+Math.cos(a)*forward-Math.sin(a)*side;q.y=q.oy+Math.sin(a)*forward+Math.cos(a)*side;for(const e of enemies)if(!e.dead&&!q.seen.has(e)&&dist(q,e)<e.r+q.size/2){q.seen.add(e);hit(e,q.damage)}if(u>=1)q.t=0;continue;}
@@ -331,7 +366,7 @@ function drawWave(e){
 }
 function draw(){ctx.fillStyle='#aab7ad';ctx.fillRect(0,0,W,H);for(let y=0;y<H;y+=32)for(let x=0;x<W;x+=32){if(asset('floor'))ctx.drawImage(asset((x/32+y/32)%2?'floor_a':'floor_b')||asset('floor'),x,y,32,32);else{ctx.strokeStyle='#98a69e';ctx.strokeRect(x,y,32,32)}}ctx.strokeStyle='#526c61';ctx.lineWidth=8;ctx.strokeRect(4,4,W-8,H-8);ctx.lineWidth=1;for(const o of fixtures){sprite(o.id,o.x,o.y,o.w,o.h,'#657d72');if(!asset(o.id)){ctx.fillStyle='#fff';ctx.font='14px sans-serif';ctx.fillText({shelf:'진열대',fridge:'냉장고',counter:'계산대'}[o.id],o.x+8,o.y+24)}}drawGroundZones();drawLoot();let actors=[...enemies,...flying,p].sort((a,b)=>a.y-b.y);for(const e of actors){let is=e===p,id=is?p.dir:e.type==='boss'?'drunk':e.type;if(is&&!asset(id))id='player';if(is&&p.swing>0)id=p.dir==='left'?'player_attack_left':'player_attack_right';if(!is&&e.type==='enemy')id=p.x<e.x?'shouter_left':'shouter_right';let size=actorSize(e.type);ctx.globalAlpha=is&&p.inv>0&&Math.floor(p.inv*15)%2?.45:1;if(is)sprite(id,e.x-size/2,e.y-size+e.r,size,size,'#287caa');else drawEnemy(e,size,id);ctx.globalAlpha=1;if(!is&&!e.dead){ctx.fillStyle='#30383a';ctx.fillRect(e.x-17,e.y+e.r-size-9,34,4);ctx.fillStyle='#ee795c';ctx.fillRect(e.x-17,e.y+e.r-size-9,34*e.hp/e.max,4)}}
 drawZoneThrows();
-if(levels.drone)for(const d of dronePositions(levels.drone))sprite('drone',Math.round(d.x)-18,Math.round(d.y)-18,36,36,'#ddd');
+if(levels.drone)for(const d of dronePositions(weaponStats('drone',levels.drone).count))sprite('drone',Math.round(d.x)-18,Math.round(d.y)-18,36,36,'#ddd');
 for(const q of projectiles){
  if(q.kind==='boomerang'){
   ctx.save();
