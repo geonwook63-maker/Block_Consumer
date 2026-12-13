@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id), c=$('game'), ctx=c.getContext('2d');ctx.imageSmoothingEnabled=false;
 const W=c.width,H=c.height, keys=new Set(), images=new Map();
 // Temporary balance values; tune here rather than in combat logic.
-const CONFIG={maxHp:150,duration:180,enemyCount:400,pickupRadius:20,bossSpawnRate:.3,speed:210,crit:.05,critMultiplier:1.5,collision:.6, weapons:{
+const CONFIG={maxHp:150,duration:180,enemyCount:400,spawnRamp:.65,pickupRadius:20,bossSpawnRate:.3,speed:210,crit:.05,critMultiplier:1.5,collision:.6, weapons:{
  fist:{name:"주먹",range:62,damage:18,period:0.5,damageGrowth:0.11,speedGrowth:0.05},
  bat:{name:"배트",range:95,arc:120,damage:26,period:1,damageGrowth:0.12,speedGrowth:0.03},
  frying_pan:{name:"프라이팬",range:85,arc:80,damage:14,period:1,damageGrowth:0.14,speedGrowth:0},
@@ -57,8 +57,11 @@ const base='assets/jinsang_pixel_assets_v0.2/', icons='assets/jinsang_item_icons
 const paths={floor_a:'tiles/floor_a.png',floor_b:'tiles/floor_b.png',shelf:'props/shelf.png',fridge:'props/fridge.png',counter:'props/counter.png',player_front:'characters/player_front.png',player_back:'characters/player_back.png',player_left:'characters/player_left.png',player_right:'characters/player_right.png',player_attack_left:'characters/player_attack_left.png',player_attack_right:'characters/player_attack_right.png',shouter_front:'characters/shouter_front.png',shouter_left:'characters/shouter_left.png',shouter_right:'characters/shouter_right.png',drunk_front:'characters/drunk_front.png',coin_front:'characters/coin_front.png',impact:'effects/impact.png'};
 let ready=false;
 async function loadAssets(){let entries=[...['enemy','drunk','coin'].map(k=>[k+'_motion','assets/enemy_motion/'+k+'_atlas.png']),...Object.entries(paths).map(([k,v])=>[k,base+v]),...[...Object.keys(CONFIG.weapons),...Object.keys(supports),'bb_pellet','sound_wave','first_aid','field_gold','field_xp','field_energy_drink','field_magnet','lego_zone','glue_zone','lego_box'].map(k=>[k,icons+k+'.png'])];let results=await Promise.all(entries.map(([k,url])=>new Promise(resolve=>{let im=new Image();im.onload=()=>{images.set(k,im);resolve(true)};im.onerror=()=>resolve(false);im.src=url})));ready=true; $('status').hidden=results.every(Boolean); if(!$('status').hidden)$('status').textContent='일부 에셋 로드 실패: 압축을 모두 해제했는지 확인하세요.';}
-let drops=[],xp=0,level=1,gold=0,need=6,choosing=false,levels={},p,enemies,flying,effects,shots,time,spawned,clearing,attack,kills,paused,ended,weapon,last,bossSpawned;
-function reset(){drops=[];xp=0;level=1;gold=0;need=6;choosing=false;levels={fist:1};supportLevels={};cooldowns={};projectiles=[];zones=[];$('choices').hidden=true;p={x:480,y:470,r:16,hp:CONFIG.maxHp,shield:0,shieldTimer:0,charge:0,inv:0,dir:'player'};enemies=[];flying=[];effects=[];shots=[];time=0;spawned=0;clearing=false;attack=0;kills=0;paused=false;ended=false;weapon='fist';bossSpawned=false;keys.clear();$('overlay').hidden=true}reset();$('restart').onclick=$('again').onclick=reset;
+function xpRequired(currentLevel){
+ return currentLevel===1 ? 5 : 4*currentLevel;
+}
+let drops=[],xp=0,level=1,gold=0,need=xpRequired(level),choosing=false,levels={},p,enemies,flying,effects,shots,time,spawned,clearing,attack,kills,paused,ended,weapon,last,bossSpawned;
+function reset(){drops=[];xp=0;level=1;gold=0;need=xpRequired(level);choosing=false;levels={fist:1};supportLevels={};cooldowns={};projectiles=[];zones=[];$('choices').hidden=true;p={x:480,y:470,r:16,hp:CONFIG.maxHp,shield:0,shieldTimer:0,charge:0,inv:0,dir:'player'};enemies=[];flying=[];effects=[];shots=[];time=0;spawned=0;clearing=false;attack=0;kills=0;paused=false;ended=false;weapon='fist';bossSpawned=false;keys.clear();$('overlay').hidden=true}reset();$('restart').onclick=$('again').onclick=reset;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 function blocked(x,y,r){return y-r<playTop}
 const topSize=45, topRadius=72;
@@ -102,7 +105,7 @@ function checkLevelUp(){
  if(choosing||xp<need)return;
  xp-=need;
  level++;
- need+=4;
+ need=xpRequired(level);
  showChoices();
 }
 function collectLoot(dt){
@@ -305,16 +308,16 @@ function clearStage(boss){
  shots=[];
 }
 function updateSpawns(){
- // Cumulative count ramps from 1.11 to 3.33 enemies per second.
+ // Integrate a linear spawn rate while preserving the total at progress 1.
  const progress=Math.min(1,time/CONFIG.duration);
- const target=Math.ceil(CONFIG.enemyCount*progress*(1+progress)/2);
+ const target=Math.ceil(CONFIG.enemyCount*progress*(1-CONFIG.spawnRamp*(1-progress)));
  while(spawned<target){
   if(!spawnEnemy())break;
   spawned++;
  }
  if(time<CONFIG.duration)return;
  if(!bossSpawned)bossSpawned=spawnEnemy(true);
- const rate=1.5*CONFIG.enemyCount/CONFIG.duration*CONFIG.bossSpawnRate;
+ const rate=(1+CONFIG.spawnRamp)*CONFIG.enemyCount/CONFIG.duration*CONFIG.bossSpawnRate;
  const extra=Math.floor((time-CONFIG.duration)*rate);
  if(spawned<CONFIG.enemyCount+extra&&enemies.length<100&&spawnEnemy())spawned++;
 }
