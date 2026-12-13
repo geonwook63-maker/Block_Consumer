@@ -4,8 +4,8 @@ const W=c.width,H=c.height, keys=new Set(), images=new Map();
 // Temporary balance values; tune here rather than in combat logic.
 const CONFIG={maxHp:150,duration:180,enemyCount:400,pickupRadius:20,bossSpawnRate:.3,speed:210,crit:.05,critMultiplier:1.5,collision:.6, weapons:{
  fist:{name:"주먹",range:62,damage:18,period:0.5,damageGrowth:0.11,speedGrowth:0.05},
- bat:{name:"배트",range:95,damage:26,period:1,damageGrowth:0.12,speedGrowth:0.03},
- frying_pan:{name:"프라이팬",range:85,damage:14,period:1,damageGrowth:0.14,speedGrowth:0},
+ bat:{name:"배트",range:95,arc:120,damage:26,period:1,damageGrowth:0.12,speedGrowth:0.03},
+ frying_pan:{name:"프라이팬",range:85,arc:80,damage:14,period:1,damageGrowth:0.14,speedGrowth:0},
  hammer:{name:"망치",range:72,damage:42,period:1.4,damageGrowth:0.12,speedGrowth:0},
  fly_swatter:{name:"파리채",range:60,damage:7,period:0.3,damageGrowth:0.14,speedGrowth:0.1},
  boomerang:{name:"부메랑",range:240,damage:15,period:1.4,damageGrowth:0.13,speedGrowth:0},
@@ -317,11 +317,25 @@ for(const [k,lv] of Object.entries(levels)){
   zones.push({kind:k,x:target.x,y:target.y,ox:p.x,oy:p.y-20,
    flight:duration,duration,r:w.radius,t:w.lifetime,lifetime:w.lifetime,slow:w.slow,tick:0,damage});
  }
- else {if(['fist','hammer','fly_swatter'].includes(k))targets=targets.slice(0,1);if(k==='megaphone'){let dir={right:0,left:Math.PI,back:-Math.PI/2,player:Math.PI/2}[p.dir];
+ else {
+ const dir={right:0,left:Math.PI,back:-Math.PI/2,player:Math.PI/2}[p.dir];
+ if(['fist','hammer','fly_swatter'].includes(k)){
+  // Candidates are already sorted by distance.
+  const dx=Math.round(Math.cos(dir)),dy=Math.round(Math.sin(dir));
+  const nearest=targets.find(e=>(e.x-p.x)*dx+(e.y-p.y)*dy>0);
+  if(!nearest)continue;
+  targets=[nearest];
+  effects.push({x:nearest.x,y:nearest.y,t:.18,r:nearest.r});
+ }else if(w.arc){
+  const halfAngle=w.arc*Math.PI/360;
+  targets=targets.filter(e=>Math.cos(Math.atan2(e.y-p.y,e.x-p.x)-dir)>=Math.cos(halfAngle)-1e-9);
+  if(!targets.length)continue;
+  effects.push({kind:'sweep',x:p.x,y:p.y,r:w.range,dir,halfAngle,t:.18});
+ }else if(k==='megaphone'){
  const halfAngle=Math.acos(.55)*(.6+.1*(lv-1));
  targets=targets.filter(e=>Math.cos(Math.atan2(e.y-p.y,e.x-p.x)-dir)>Math.cos(halfAngle));
  effects.push({kind:'sound_wave',x:p.x,y:p.y,dir,halfAngle,r:w.range,t:waveDuration});
- }for(const e of targets){hit(e,damage);if(k==='frying_pan')stun(e,1);if(k==='hammer'&&!e.dead){let a=Math.atan2(e.y-p.y,e.x-p.x);move(e,Math.cos(a)*45,Math.sin(a)*45)}}if(k!=='megaphone')effects.push({x:p.x,y:p.y,t:.18,r:w.range});p.swing=.18;}
+ }for(const e of targets){hit(e,damage);if(k==='frying_pan')stun(e,1);if(k==='hammer'&&!e.dead){let a=Math.atan2(e.y-p.y,e.x-p.x);move(e,Math.cos(a)*45,Math.sin(a)*45)}}p.swing=.18;}
  cooldowns[k]=nextAttack;
 }
 updateZones(dt);
@@ -339,6 +353,20 @@ for(const f of flying){let n=Math.max(1,Math.ceil(Math.hypot(f.vx,f.vy)*dt/8));f
 function showChoices(){choosing=true;let el=$('choices');el.hidden=false;el.innerHTML='<h2>LEVEL UP · Lv.'+level+'</h2><p>새 무기를 획득하거나 기존 무기를 강화하세요</p>';let pool=Object.keys(CONFIG.weapons).filter(k=>(levels[k]||0)<5);let options=[];while(pool.length&&options.length<3)options.push(pool.splice(Math.floor(Math.random()*pool.length),1)[0]);for(const k of options){let b=document.createElement('button');b.innerHTML='<img src="'+icons+k+'.png">'+CONFIG.weapons[k].name+' · '+(levels[k]?'Lv.'+(levels[k]+1):'신규 획득');b.onclick=()=>{levels[k]=(levels[k]||0)+1;choosing=false;el.hidden=true};el.append(b)}if(!options.length){let b=document.createElement('button');b.textContent='계속';b.onclick=()=>{choosing=false;el.hidden=true};el.append(b)}}
 function sprite(id,x,y,w,h,color){let im=asset(id);if(im)ctx.drawImage(im,x,y,w,h);else{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);ctx.strokeStyle='#35464a';ctx.strokeRect(x,y,w,h)}}
 const waveDuration=.4;
+function drawSweep(e){
+ ctx.save();
+ ctx.globalAlpha=Math.min(1,e.t/.1);
+ ctx.fillStyle='#ffe99738';
+ ctx.strokeStyle='#fff0a0';
+ ctx.lineWidth=2;
+ ctx.beginPath();
+ ctx.moveTo(e.x,e.y);
+ ctx.arc(e.x,e.y,e.r,e.dir-e.halfAngle,e.dir+e.halfAngle);
+ ctx.closePath();
+ ctx.fill();
+ ctx.stroke();
+ ctx.restore();
+}
 function drawWave(e){
  const progress=1-e.t/waveDuration;
  const radius=e.r*(1-.75*(1-progress)**2);
@@ -382,7 +410,7 @@ if(levels.spinning_top)for(let i=0;i<levels.spinning_top;i++){
  sprite('spinning_top',Math.round(o.x-topSize/2),Math.round(o.y-topSize/2),topSize,topSize,'#ddd');
 }
 let hy=Math.max(4,p.y-57);ctx.fillStyle='#182329';ctx.fillRect(p.x-24,hy,48,7);ctx.fillStyle=p.hp>CONFIG.maxHp*.3?'#69e394':'#ff6969';ctx.fillRect(p.x-23,hy+1,46*p.hp/CONFIG.maxHp,5);ctx.strokeStyle='#fff';ctx.strokeRect(p.x-24,hy,48,7);
-for(const s of shots){ctx.fillStyle='#e9bc4d';ctx.beginPath();ctx.arc(s.x,s.y,5,0,7);ctx.fill()}for(const e of effects){if(e.kind==='sound_wave'){drawWave(e);continue}ctx.strokeStyle='#fff0a0';ctx.fillStyle=e.color||'#fff';if(e.r){ctx.beginPath();ctx.arc(e.x,e.y,e.r,0,7);ctx.stroke()}else{if(asset('impact')&&e.t>.22)ctx.drawImage(asset('impact'),e.x-24,e.y-40,48,48);ctx.font='bold 15px sans-serif';ctx.fillText(e.text,e.x-15,e.y-28-(.35-e.t)*40)}}if(paused){ctx.fillStyle='#0008';ctx.fillRect(0,0,W,H);ctx.fillStyle='#fff';ctx.font='bold 32px sans-serif';ctx.fillText('일시정지',410,300)}$('charge').textContent=Math.floor(p.charge)+'%';$('energy').value=p.charge;
+for(const s of shots){ctx.fillStyle='#e9bc4d';ctx.beginPath();ctx.arc(s.x,s.y,5,0,7);ctx.fill()}for(const e of effects){if(e.kind==='sweep'){drawSweep(e);continue}if(e.kind==='sound_wave'){drawWave(e);continue}ctx.strokeStyle='#fff0a0';ctx.fillStyle=e.color||'#fff';if(e.r){ctx.beginPath();ctx.arc(e.x,e.y,e.r,0,7);ctx.stroke()}else{if(asset('impact')&&e.t>.22)ctx.drawImage(asset('impact'),e.x-24,e.y-40,48,48);ctx.font='bold 15px sans-serif';ctx.fillText(e.text,e.x-15,e.y-28-(.35-e.t)*40)}}if(paused){ctx.fillStyle='#0008';ctx.fillRect(0,0,W,H);ctx.fillStyle='#fff';ctx.font='bold 32px sans-serif';ctx.fillText('일시정지',410,300)}$('charge').textContent=Math.floor(p.charge)+'%';$('energy').value=p.charge;
  $('phase').textContent=bossSpawned?'보스전 경과':'남은 시간';
  let t=bossSpawned?Math.floor(time-CONFIG.duration):Math.max(0,Math.ceil(CONFIG.duration-time));$('time').textContent=`${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`;$('kills').textContent=kills;
  $('level').textContent='Lv.'+level;
