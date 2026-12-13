@@ -2,9 +2,9 @@
 const $=id=>document.getElementById(id), c=$('game'), ctx=c.getContext('2d');ctx.imageSmoothingEnabled=false;
 const W=c.width,H=c.height, keys=new Set(), images=new Map();
 // Temporary balance values; tune here rather than in combat logic.
-const CONFIG={maxHp:200,duration:180,enemyCount:400,pickupRadius:20,bossSpawnRate:.3,speed:210,crit:.05,critMultiplier:1.5,collision:.6, weapons:{fist:{name:'주먹',damage:20,range:62,period:.38},bat:{name:'배트',damage:30,range:95,period:.85}}};
+const CONFIG={maxHp:200,duration:180,enemyCount:400,pickupRadius:20,bossSpawnRate:.3,speed:210,crit:.05,critMultiplier:1.5,collision:.6, weapons:{fist:{name:'주먹',damage:18,range:62,period:0.5},bat:{name:'배트',damage:26,range:95,period:1}}};
 Object.assign(CONFIG.weapons,{
- frying_pan:{name:'프라이팬',damage:16,range:85,period:.8},hammer:{name:'망치',damage:48,range:72,period:1.2},fly_swatter:{name:'파리채',damage:9,range:60,period:.2},boomerang:{name:'부메랑',damage:15,range:240,period:1.4},baseball:{name:'야구공',damage:42,range:300,period:1.7},bb:{name:'비비탄',damage:12,range:290,period:.35},megaphone:{name:'확성기',damage:25,range:150,period:1.3},rubber_ball:{name:'고무공',damage:14,range:240,period:1.25},spinning_top:{name:'팽이',damage:18,range:65,period:.6},drone:{name:'드론',damage:20,range:260,period:.8},lego:{name:'레고',damage:12,range:220,period:2.5},glue:{name:'본드',damage:0,range:220,period:2.5}});
+ frying_pan:{name:'프라이팬',damage:14,range:85,period:1},hammer:{name:'망치',damage:42,range:72,period:1.4},fly_swatter:{name:'파리채',damage:7,range:60,period:0.3},boomerang:{name:'부메랑',damage:15,range:240,period:1.4},baseball:{name:'야구공',damage:36,range:300,period:1.7},bb:{name:'비비탄',damage:10,range:290,period:0.5},megaphone:{name:'확성기',damage:22,range:150,period:1.5},rubber_ball:{name:'고무공',damage:12,range:240,period:1.4},spinning_top:{name:'팽이',damage:16,range:65,period:0.8},drone:{name:'드론',damage:18,range:260,period:1},lego:{name:'레고',damage:12,range:220,period:2.5},glue:{name:'본드',damage:0,range:220,period:2.5}});
 let cooldowns={}, projectiles=[],zones=[];
 const aliases={floor:['floor_a','floor','floor_1','floor_tile','tile_floor','floor_tile_1'],shelf:['shelf','store_shelf','rack'],fridge:['fridge','refrigerator','cooler'],counter:['counter','checkout','cash_register'],player:['player_front','player_down','player_idle_front','player'],back:['player_back','player_up'],left:['player_left'],right:['player_right'],enemy:['shouter_front','enemy_front','enemy_shout_front','shout_front','shouting_front','angry_customer_front','enemy'],drunk:['drunk_front','enemy_drunk_front','drunk'],coin:['coin_villain_front','enemy_coin_front','coin_front'],fist:['fist'],bat:['bat']};
 function asset(id){return (aliases[id]||[id]).map(k=>images.get(k)).find(Boolean)}
@@ -42,7 +42,7 @@ function spawnEnemy(boss=false){
   if(dist({x,y},p)>180)break;
   if(i===29)return false;
  }
-let type=boss?'boss':time>45&&Math.random()<.25?'coin':time>20&&Math.random()<.35?'drunk':'enemy';let hp={enemy:30,drunk:80,coin:45,boss:650}[type];enemies.push({x,y,r:boss?25:15,hp,max:hp,type,speed:{enemy:80,drunk:48,coin:65,boss:65}[type],phase:"move",aim:0});return true}
+let type=boss?'boss':time>45&&Math.random()<.25?'coin':time>20&&Math.random()<.35?'drunk':'enemy';let hp={enemy:50,drunk:120,coin:70,boss:850}[type];enemies.push({x,y,r:boss?25:15,hp,max:hp,type,speed:{enemy:80,drunk:48,coin:65,boss:65}[type],phase:"move",aim:0});return true}
 const dropSizes={xp:16,gold:18,first_aid:30,magnet:30,energy_drink:30};
 function dropLoot(e,rewardOnly=false){
  drops.push({x:e.x,y:e.y,kind:'xp'});
