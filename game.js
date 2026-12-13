@@ -98,6 +98,12 @@ function updateZones(dt){
   }
   z.t-=activeTime;
   z.tick-=activeTime;
+  if(z.kind==='glue'){
+   const until=time+Math.min(0,z.t)+.5;
+   for(const e of enemies){
+    if(!e.dead&&dist(z,e)<=z.r+e.r)e.slowUntil=Math.max(e.slowUntil||0,until);
+   }
+  }
   if(z.t>1e-8&&z.kind==='lego'&&z.tick<=0){
    for(const e of enemies)if(!e.dead&&dist(z,e)<z.r+e.r)hit(e,z.damage);
    z.tick+=.6;
@@ -183,8 +189,7 @@ function updateEnemy(e,dt){
  if(e.phase==='move'){
   e.aim=angle;
   if(d>spec.range){
-   const slow=zones.some(z=>z.flight<=0&&z.kind==='glue'&&dist(z,e)<z.r);
-   const step=e.speed*dt*(slow?.5:1);
+   const step=e.speed*dt*(time<e.slowUntil ? .5 : 1);
    move(e,Math.cos(angle)*step,Math.sin(angle)*step);
    return;
   }
@@ -275,7 +280,7 @@ for(const [k,lv] of Object.entries(levels)){
  }else if(k==='lego'||k==='glue'){
   const duration=.22+dist(p,target)/1200;
   zones.push({kind:k,x:target.x,y:target.y,ox:p.x,oy:p.y-20,
-   flight:duration,duration,r:55,t:3,tick:0,damage});
+   flight:duration,duration,r:50,t:3,tick:0,damage});
  }
  else {if(['fist','hammer','fly_swatter'].includes(k))targets=targets.slice(0,1);if(k==='megaphone'){let dir={right:0,left:Math.PI,back:-Math.PI/2,player:Math.PI/2}[p.dir];
  const halfAngle=Math.acos(.55)*(.6+.1*(lv-1));
