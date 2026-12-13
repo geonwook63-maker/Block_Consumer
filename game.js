@@ -19,12 +19,21 @@ const CONFIG={maxHp:150,duration:180,enemyCount:400,pickupRadius:20,bossSpawnRat
  glue:{name:"본드",range:220,damage:0,period:2.5,damageGrowth:0,speedGrowth:0}
 }};
 // block_consumer_weapon_growth.xlsx — all increases use the level 1 base.
+const limits={weapon:6,support:3};
+const supports={
+ dictionary:{name:'사전',desc:'10초마다 방어막 1회 충전'},
+ battery:{name:'배터리',desc:'처치 충전 +0.2%p / 레벨'},
+ pot_lid:{name:'냄비뚜껑',desc:'동전 반사 +10% / 레벨'},
+ stopwatch:{name:'스톱워치',desc:'공격 속도 +5% / 레벨'},
+ sneakers:{name:'운동화',desc:'이동 속도 +3% / 레벨'}
+};
+let supportLevels={};
 function weaponStats(k,lv){
  const base=CONFIG.weapons[k], upgrades=lv-1;
  const at24=Math.floor(lv/2), at35=Math.floor(upgrades/2);
  const speedBonus=k==='drone'?.1*at24:base.speedGrowth*upgrades;
  const w={...base,damage:base.damage*(1+base.damageGrowth*upgrades),
-  period:base.period/(1+speedBonus)};
+  period:base.period/(1+speedBonus)/(1+.05*(supportLevels.stopwatch||0))};
  switch(k){
   case 'rubber_ball': w.targets=3+at35; break;
   case 'drone': w.count=1+at35; break;
@@ -41,9 +50,9 @@ const playTop=Math.max(...fixtures.map(o=>o.y+o.h));
 const base='assets/jinsang_pixel_assets_v0.2/', icons='assets/jinsang_item_icons_v0.6/';
 const paths={floor_a:'tiles/floor_a.png',floor_b:'tiles/floor_b.png',shelf:'props/shelf.png',fridge:'props/fridge.png',counter:'props/counter.png',player_front:'characters/player_front.png',player_back:'characters/player_back.png',player_left:'characters/player_left.png',player_right:'characters/player_right.png',player_attack_left:'characters/player_attack_left.png',player_attack_right:'characters/player_attack_right.png',shouter_front:'characters/shouter_front.png',shouter_left:'characters/shouter_left.png',shouter_right:'characters/shouter_right.png',drunk_front:'characters/drunk_front.png',coin_front:'characters/coin_front.png',impact:'effects/impact.png'};
 let ready=false;
-async function loadAssets(){let entries=[...['enemy','drunk','coin'].map(k=>[k+'_motion','assets/enemy_motion/'+k+'_atlas.png']),...Object.entries(paths).map(([k,v])=>[k,base+v]),...[...Object.keys(CONFIG.weapons),'bb_pellet','sound_wave','first_aid','field_gold','field_xp','field_energy_drink','field_magnet','lego_zone','glue_zone','lego_box'].map(k=>[k,icons+k+'.png'])];let results=await Promise.all(entries.map(([k,url])=>new Promise(resolve=>{let im=new Image();im.onload=()=>{images.set(k,im);resolve(true)};im.onerror=()=>resolve(false);im.src=url})));ready=true; $('status').hidden=results.every(Boolean); if(!$('status').hidden)$('status').textContent='일부 에셋 로드 실패: 압축을 모두 해제했는지 확인하세요.';}
+async function loadAssets(){let entries=[...['enemy','drunk','coin'].map(k=>[k+'_motion','assets/enemy_motion/'+k+'_atlas.png']),...Object.entries(paths).map(([k,v])=>[k,base+v]),...[...Object.keys(CONFIG.weapons),...Object.keys(supports),'bb_pellet','sound_wave','first_aid','field_gold','field_xp','field_energy_drink','field_magnet','lego_zone','glue_zone','lego_box'].map(k=>[k,icons+k+'.png'])];let results=await Promise.all(entries.map(([k,url])=>new Promise(resolve=>{let im=new Image();im.onload=()=>{images.set(k,im);resolve(true)};im.onerror=()=>resolve(false);im.src=url})));ready=true; $('status').hidden=results.every(Boolean); if(!$('status').hidden)$('status').textContent='일부 에셋 로드 실패: 압축을 모두 해제했는지 확인하세요.';}
 let drops=[],xp=0,level=1,gold=0,need=6,choosing=false,levels={},p,enemies,flying,effects,shots,time,spawned,clearing,attack,kills,paused,ended,weapon,last,bossSpawned;
-function reset(){drops=[];xp=0;level=1;gold=0;need=6;choosing=false;levels={fist:1};cooldowns={};projectiles=[];zones=[];$('choices').hidden=true;p={x:480,y:470,r:16,hp:CONFIG.maxHp,charge:0,inv:0,dir:'player'};enemies=[];flying=[];effects=[];shots=[];time=0;spawned=0;clearing=false;attack=0;kills=0;paused=false;ended=false;weapon='fist';bossSpawned=false;keys.clear();$('overlay').hidden=true}reset();$('restart').onclick=$('again').onclick=reset;
+function reset(){drops=[];xp=0;level=1;gold=0;need=6;choosing=false;levels={fist:1};supportLevels={};cooldowns={};projectiles=[];zones=[];$('choices').hidden=true;p={x:480,y:470,r:16,hp:CONFIG.maxHp,shield:0,shieldTimer:0,charge:0,inv:0,dir:'player'};enemies=[];flying=[];effects=[];shots=[];time=0;spawned=0;clearing=false;attack=0;kills=0;paused=false;ended=false;weapon='fist';bossSpawned=false;keys.clear();$('overlay').hidden=true}reset();$('restart').onclick=$('again').onclick=reset;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 function blocked(x,y,r){return y-r<playTop}
 const topSize=45, topRadius=72;
@@ -176,9 +185,9 @@ function drawLoot(){
   sprite(id,Math.round(d.x)-size/2,Math.round(d.y)-size/2,size,size,d.kind==='xp'?'#55d7ec':'#ffd35a');
  }
 }
-function hit(e,damage,canCrit=true){if(e.dead)return;let crit=canCrit&&Math.random()<CONFIG.crit;e.hp-=damage*(crit?CONFIG.critMultiplier:1);p.charge=Math.min(100,p.charge+2);effects.push({x:e.x,y:e.y,t:.35,text:crit?'CRITICAL!':String(Math.round(damage)),color:crit?'#ffb329':'#fff'});if(e.hp<=0){e.dead=true;kills++;p.charge=Math.min(100,p.charge+5);if(e.type==='boss'){clearStage(e);return}dropLoot(e);if(crit){let a=Math.atan2(e.y-p.y,e.x-p.x);flying.push({...e,vx:Math.cos(a)*540,vy:Math.sin(a)*540,t:.65,damage:damage*CONFIG.collision,seen:new Set()})}}}
+function hit(e,damage,canCrit=true){if(e.dead)return;let crit=canCrit&&Math.random()<CONFIG.crit;e.hp-=damage*(crit?CONFIG.critMultiplier:1);p.charge=Math.min(100,p.charge+2);effects.push({x:e.x,y:e.y,t:.35,text:crit?'CRITICAL!':String(Math.round(damage)),color:crit?'#ffb329':'#fff'});if(e.hp<=0){e.dead=true;kills++;p.charge=Math.min(100,p.charge+5+.2*(supportLevels.battery||0));if(e.type==='boss'){clearStage(e);return}dropLoot(e);if(crit){let a=Math.atan2(e.y-p.y,e.x-p.x);flying.push({...e,vx:Math.cos(a)*540,vy:Math.sin(a)*540,t:.65,damage:damage*CONFIG.collision,seen:new Set()})}}}
 function stun(e,n){if(e.type!=='boss'&&!e.dead&&(e.immune||0)<=time){e.stun=time+n;e.immune=time+n+1}}
-function hurt(n){if(p.inv<=0){p.hp=Math.max(0,p.hp-n);p.inv=.65}}
+function hurt(n){if(p.inv<=0){if(p.shield>0)p.shield--;else p.hp=Math.max(0,p.hp-n);p.inv=.65}}
 function finish(msg){ended=true;choosing=false;$('choices').hidden=true;$('result').textContent=msg;$('overlay').hidden=false}
 function clearStage(boss){
  clearing=true;
@@ -278,9 +287,27 @@ function update(dt){
   if(!choosing&&!drops.some(d=>d.pulled))finish('편의점 의뢰 완료! · '+kills+'명 제압');
   return;
  }
- time+=dt;p.swing=Math.max(0,(p.swing||0)-dt);p.inv-=dt;let dx=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft')),dy=Number(keys.has('s')||keys.has('arrowdown'))-Number(keys.has('w')||keys.has('arrowup'));if(dx||dy){p.dir=Math.abs(dx)>Math.abs(dy)?dx>0?'right':'left':dy>0?'player':'back';let n=Math.hypot(dx,dy);move(p,dx/n*CONFIG.speed*dt,dy/n*CONFIG.speed*dt)}updateSpawns();
+ time+=dt;
+ if(p.shield<(supportLevels.dictionary||0)){
+  p.shieldTimer+=dt;
+  if(p.shieldTimer>=10){p.shield++;p.shieldTimer-=10}
+ }
+ const speed=CONFIG.speed*(1+.03*(supportLevels.sneakers||0));
+ p.swing=Math.max(0,(p.swing||0)-dt);p.inv-=dt;let dx=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft')),dy=Number(keys.has('s')||keys.has('arrowdown'))-Number(keys.has('w')||keys.has('arrowup'));if(dx||dy){p.dir=Math.abs(dx)>Math.abs(dy)?dx>0?'right':'left':dy>0?'player':'back';let n=Math.hypot(dx,dy);move(p,dx/n*speed*dt,dy/n*speed*dt)}updateSpawns();
 for(const e of enemies)updateEnemy(e,dt);
-for(const s of shots){s.x+=s.vx*dt;s.y+=s.vy*dt;s.t-=dt;if(blocked(s.x,s.y,3))s.t=0;if(dist(s,p)<p.r+5){hurt(6);s.t=0}}shots=shots.filter(s=>s.t>0);
+for(const s of shots){
+ s.x+=s.vx*dt;s.y+=s.vy*dt;s.t-=dt;
+ if(blocked(s.x,s.y,3)||s.t<=0){s.t=0;continue}
+ if(s.reflected){
+  const target=enemies.find(e=>!e.dead&&dist(s,e)<e.r+5);
+  if(target){hit(target,6,false);s.t=0}
+ }else if(dist(s,p)<p.r+5){
+  if(supportLevels.pot_lid&&Math.random()<.1*supportLevels.pot_lid){
+   s.reflected=true;s.vx*=-1;s.vy*=-1;s.t=2;
+  }else{hurt(6);s.t=0}
+ }
+}
+shots=shots.filter(s=>s.t>0);
 for(const [k,lv] of Object.entries(levels)){
   cooldowns[k]=(cooldowns[k]||0)-dt;
  if(cooldowns[k]>1e-9)continue;
@@ -350,7 +377,41 @@ for(const q of projectiles){q.t-=dt;q.age+=dt;if(q.kind==='boomerang'){let a=Mat
  if(d<=step+q.target.r){let e=q.target;hit(e,q.damage);if(q.kind==='baseball')stun(e,.5);q.seen.add(e);q.left--;if(q.left>0){q.target=enemies.filter(e=>!e.dead&&!q.seen.has(e)&&dist(q,e)<180).sort((a,b)=>dist(a,q)-dist(b,q))[0];if(!q.target)q.t=0;}else q.t=0;}else{q.x+=(q.target.x-q.x)/d*step;q.y+=(q.target.y-q.y)/d*step;}}
 projectiles=projectiles.filter(q=>q.t>0);
 for(const f of flying){let n=Math.max(1,Math.ceil(Math.hypot(f.vx,f.vy)*dt/8));for(let i=0;i<n;i++){f.x+=f.vx*dt/n;f.y+=f.vy*dt/n;if(blocked(f.x,f.y,10)||f.x<0||f.x>W||f.y<0||f.y>H){f.t=0;break}for(const e of enemies)if(!e.dead&&!f.seen.has(e)&&dist(f,e)<f.r+e.r){f.seen.add(e);hit(e,f.damage,false)}}f.t-=dt}flying=flying.filter(f=>f.t>0);enemies=enemies.filter(e=>!e.dead);collectLoot(dt);if(!clearing)checkLevelUp();effects.forEach(e=>e.t-=dt);effects=effects.filter(e=>e.t>0);if(p.hp<=0)finish('게임 오버 · '+kills+'명 제압');}
-function showChoices(){choosing=true;let el=$('choices');el.hidden=false;el.innerHTML='<h2>LEVEL UP · Lv.'+level+'</h2><p>새 무기를 획득하거나 기존 무기를 강화하세요</p>';let pool=Object.keys(CONFIG.weapons).filter(k=>(levels[k]||0)<5);let options=[];while(pool.length&&options.length<3)options.push(pool.splice(Math.floor(Math.random()*pool.length),1)[0]);for(const k of options){let b=document.createElement('button');b.innerHTML='<img src="'+icons+k+'.png">'+CONFIG.weapons[k].name+' · '+(levels[k]?'Lv.'+(levels[k]+1):'신규 획득');b.onclick=()=>{levels[k]=(levels[k]||0)+1;choosing=false;el.hidden=true};el.append(b)}if(!options.length){let b=document.createElement('button');b.textContent='계속';b.onclick=()=>{choosing=false;el.hidden=true};el.append(b)}}
+function canEquip(k){
+ const support=!!supports[k];
+ const owned=support?supportLevels:levels;
+ if(!support&&!CONFIG.weapons[k])return false;
+ return owned[k]?owned[k]<5:Object.keys(owned).length<(support?limits.support:limits.weapon);
+}
+function equip(k){
+ if(!canEquip(k))return false;
+ const owned=supports[k]?supportLevels:levels;
+ owned[k]=(owned[k]||0)+1;
+ if(k==='dictionary')p.shield++;
+ return true;
+}
+function showChoices(){
+ choosing=true;
+ const el=$('choices');
+ el.hidden=false;
+ el.innerHTML='<h2>LEVEL UP · Lv.'+level+'</h2><p>무기 또는 보조무기를 선택하세요</p>';
+ const pool=[...Object.keys(CONFIG.weapons),...Object.keys(supports)].filter(canEquip);
+ const options=[];
+ while(pool.length&&options.length<3)options.push(pool.splice(Math.floor(Math.random()*pool.length),1)[0]);
+ if(!options.length)options.push(null);
+ for(const k of options){
+  const b=document.createElement('button');
+  if(k){
+   const info=supports[k]||CONFIG.weapons[k],lv=supportLevels[k]||levels[k];
+   b.innerHTML='<span>'+(supports[k]?'보조무기':'무기')+'</span><img alt="" src="'+icons+k+'.png">'+info.name+' · '+(lv?'Lv.'+(lv+1):'신규 획득')+'<span>'+(info.desc||'')+'</span>';
+  }else b.textContent='계속';
+  b.onclick=()=>{
+   if(!choosing||(k&&!equip(k)))return;
+   choosing=false;el.hidden=true;updateLoadout();
+  };
+  el.append(b);
+ }
+}
 function sprite(id,x,y,w,h,color){let im=asset(id);if(im)ctx.drawImage(im,x,y,w,h);else{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);ctx.strokeStyle='#35464a';ctx.strokeRect(x,y,w,h)}}
 const waveDuration=.4;
 function drawSweep(e){
@@ -410,7 +471,11 @@ if(levels.spinning_top)for(let i=0;i<levels.spinning_top;i++){
  sprite('spinning_top',Math.round(o.x-topSize/2),Math.round(o.y-topSize/2),topSize,topSize,'#ddd');
 }
 let hy=Math.max(4,p.y-57);ctx.fillStyle='#182329';ctx.fillRect(p.x-24,hy,48,7);ctx.fillStyle=p.hp>CONFIG.maxHp*.3?'#69e394':'#ff6969';ctx.fillRect(p.x-23,hy+1,46*p.hp/CONFIG.maxHp,5);ctx.strokeStyle='#fff';ctx.strokeRect(p.x-24,hy,48,7);
-for(const s of shots){ctx.fillStyle='#e9bc4d';ctx.beginPath();ctx.arc(s.x,s.y,5,0,7);ctx.fill()}for(const e of effects){if(e.kind==='sweep'){drawSweep(e);continue}if(e.kind==='sound_wave'){drawWave(e);continue}ctx.strokeStyle='#fff0a0';ctx.fillStyle=e.color||'#fff';if(e.r){ctx.beginPath();ctx.arc(e.x,e.y,e.r,0,7);ctx.stroke()}else{if(asset('impact')&&e.t>.22)ctx.drawImage(asset('impact'),e.x-24,e.y-40,48,48);ctx.font='bold 15px sans-serif';ctx.fillText(e.text,e.x-15,e.y-28-(.35-e.t)*40)}}if(paused){ctx.fillStyle='#0008';ctx.fillRect(0,0,W,H);ctx.fillStyle='#fff';ctx.font='bold 32px sans-serif';ctx.fillText('일시정지',410,300)}$('charge').textContent=Math.floor(p.charge)+'%';$('energy').value=p.charge;
+if(p.shield){
+ ctx.strokeStyle='#80ebff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(p.x,p.y-16,32,0,Math.PI*2);ctx.stroke();ctx.lineWidth=1;
+ ctx.fillStyle='#80ebff';ctx.fillRect(p.x-24,hy-5,48*p.shield/supportLevels.dictionary,3);
+}
+for(const s of shots){ctx.fillStyle=s.reflected?'#89ffdf':'#e9bc4d';ctx.beginPath();ctx.arc(s.x,s.y,5,0,7);ctx.fill()}for(const e of effects){if(e.kind==='sweep'){drawSweep(e);continue}if(e.kind==='sound_wave'){drawWave(e);continue}ctx.strokeStyle='#fff0a0';ctx.fillStyle=e.color||'#fff';if(e.r){ctx.beginPath();ctx.arc(e.x,e.y,e.r,0,7);ctx.stroke()}else{if(asset('impact')&&e.t>.22)ctx.drawImage(asset('impact'),e.x-24,e.y-40,48,48);ctx.font='bold 15px sans-serif';ctx.fillText(e.text,e.x-15,e.y-28-(.35-e.t)*40)}}if(paused){ctx.fillStyle='#0008';ctx.fillRect(0,0,W,H);ctx.fillStyle='#fff';ctx.font='bold 32px sans-serif';ctx.fillText('일시정지',410,300)}$('charge').textContent=Math.floor(p.charge)+'%';$('energy').value=p.charge;
  $('phase').textContent=bossSpawned?'보스전 경과':'남은 시간';
  let t=bossSpawned?Math.floor(time-CONFIG.duration):Math.max(0,Math.ceil(CONFIG.duration-time));$('time').textContent=`${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}`;$('kills').textContent=kills;
  $('level').textContent='Lv.'+level;
@@ -418,5 +483,20 @@ for(const s of shots){ctx.fillStyle='#e9bc4d';ctx.beginPath();ctx.arc(s.x,s.y,5,
  $('experience').max=need;
  $('experience').value=xp;
  $('gold').textContent=gold;
- let signature=JSON.stringify(levels);if($('weaponIcon').dataset.signature!==signature){$('weaponIcon').dataset.signature=signature;$('weaponIcon').innerHTML=Object.entries(levels).map(([k,l])=>'<span title="'+CONFIG.weapons[k].name+'"><img src="'+icons+k+'.png">'+l+'</span>').join('')}}
+ updateLoadout();
+}
+function updateLoadout(){
+ for(const [group,owned,items] of [['weapon',levels,CONFIG.weapons],['support',supportLevels,supports]]){
+  const list=$(group+'Icon'),signature=JSON.stringify(owned);
+  if(list.dataset.signature===signature)continue;
+  list.dataset.signature=signature;
+  const entries=Object.entries(owned);
+  $(group+'Count').textContent=entries.length+'/'+limits[group];
+  list.innerHTML=Array.from({length:limits[group]},(_,i)=>{
+   if(!entries[i])return '<li class="empty" aria-label="빈 칸"></li>';
+   const [k,lv]=entries[i],label=items[k].name+' Lv.'+lv;
+   return '<li title="'+label+'"><img alt="'+label+'" src="'+icons+k+'.png"><b aria-hidden="true" class="'+(lv===5?'max':'')+'">'+lv+'</b></li>';
+  }).join('');
+ }
+}
 addEventListener('keydown',e=>{let k=e.key.toLowerCase();if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault();keys.add(k);if(e.repeat||ended||choosing||clearing||!ready)return;if(k==='p')paused=!paused;if(k===' '&&!paused&&p.charge>=100){p.charge=0;enemies.filter(e=>dist(e,p)<220).forEach(e=>hit(e,90,false));effects.push({x:p.x,y:p.y,r:220,t:.4});p.charge=0}});addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));addEventListener('blur',()=>{keys.clear();if(!ended&&!clearing)paused=true});function loop(now){let dt=Math.min(.033,(now-(last||now))/1000);last=now;if(ready&&!paused&&!ended&&!choosing)update(dt);draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);loadAssets();

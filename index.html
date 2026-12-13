@@ -7,6 +7,14 @@
   <div><img src="assets/jinsang_item_icons_v0.6/field_gold.png" alt=""><div>골드<strong id="gold">0</strong></div></div>
   <div><img src="assets/hud/kills.png" alt=""><div>제압<strong id="kills">0</strong></div></div>
  </section>
- <canvas id="game" width="960" height="600"></canvas><div id="choices" hidden></div><div id="overlay" hidden><h2 id="result"></h2><button id="again">재시작</button></div></div>
-<div class="loadout"><div id="weaponIcon" aria-label="장착 무기"></div></div>
+ <div class="playfield">
+  <canvas id="game" width="960" height="600"></canvas>
+  <aside class="loadout" aria-label="획득 무기">
+   <div class="loadout-title">무기 <b id="weaponCount"></b></div>
+   <ol id="weaponIcon" aria-label="일반 무기"></ol>
+   <div class="loadout-title auxiliary">보조 <b id="supportCount"></b></div>
+   <ol id="supportIcon" aria-label="보조무기"></ol>
+  </aside>
+ </div><div id="choices" hidden></div><div id="overlay" hidden><h2 id="result"></h2><button id="again">재시작</button></div></div>
+
 <footer><span>WASD / 방향키 이동 · SPACE 필살기 · P 일시정지</span></footer><p id="status">기존 에셋 불러오는 중…</p></main><script src="game.js"></script></body></html>
