@@ -18,22 +18,28 @@ const CONFIG={maxHp:150,duration:180,enemyCount:400,pickupRadius:20,bossSpawnRat
  lego:{name:"레고",range:220,damage:6,period:2.5,damageGrowth:0,speedGrowth:0},
  glue:{name:"본드",range:220,damage:0,period:2.5,damageGrowth:0,speedGrowth:0}
 }};
-// block_consumer_weapon_growth.xlsx — all increases use the level 1 base.
+// block_consumer_weapon_growth_v2.xlsx — all increases use the level 1 base.
 const limits={weapon:6,support:3};
+// Percent bonuses are stored in percentage points, shield in damage units.
 const supports={
- dictionary:{name:'사전',desc:'10초마다 방어막 1회 충전'},
- battery:{name:'배터리',desc:'처치 충전 +0.2%p / 레벨'},
- pot_lid:{name:'냄비뚜껑',desc:'동전 반사 +10% / 레벨'},
- stopwatch:{name:'스톱워치',desc:'공격 속도 +5% / 레벨'},
- sneakers:{name:'운동화',desc:'이동 속도 +3% / 레벨'}
+ dictionary:{name:'사전',base:10,step:5,desc:n=>'보호막 내구도 '+n},
+ battery:{name:'배터리',base:.2,step:.2,desc:n=>'처치당 추가 충전 +'+n+'%p'},
+ pot_lid:{name:'냄비뚜껑',base:10,step:5,desc:n=>'투사체 반사 확률 '+n+'%'},
+ stopwatch:{name:'스톱워치',base:5,step:5,desc:n=>'공격 속도 +'+n+'%'},
+ sneakers:{name:'운동화',base:3,step:3,desc:n=>'이동 속도 +'+n+'%'}
 };
 let supportLevels={};
+function supportValue(key,lv=supportLevels[key]){
+ if(!lv)return 0;
+ const {base,step}=supports[key];
+ return Math.round((base+step*(lv-1))*10)/10;
+}
 function weaponStats(k,lv){
  const base=CONFIG.weapons[k], upgrades=lv-1;
  const at24=Math.floor(lv/2), at35=Math.floor(upgrades/2);
  const speedBonus=k==='drone'?.1*at24:base.speedGrowth*upgrades;
  const w={...base,damage:base.damage*(1+base.damageGrowth*upgrades),
-  period:base.period/(1+speedBonus)/(1+.05*(supportLevels.stopwatch||0))};
+  period:base.period/(1+speedBonus)/(1+supportValue('stopwatch')/100)};
  switch(k){
   case 'rubber_ball': w.targets=3+at35; break;
   case 'drone': w.count=1+at35; break;
@@ -185,9 +191,16 @@ function drawLoot(){
   sprite(id,Math.round(d.x)-size/2,Math.round(d.y)-size/2,size,size,d.kind==='xp'?'#55d7ec':'#ffd35a');
  }
 }
-function hit(e,damage,canCrit=true){if(e.dead)return;let crit=canCrit&&Math.random()<CONFIG.crit;e.hp-=damage*(crit?CONFIG.critMultiplier:1);p.charge=Math.min(100,p.charge+2);effects.push({x:e.x,y:e.y,t:.35,text:crit?'CRITICAL!':String(Math.round(damage)),color:crit?'#ffb329':'#fff'});if(e.hp<=0){e.dead=true;kills++;p.charge=Math.min(100,p.charge+5+.2*(supportLevels.battery||0));if(e.type==='boss'){clearStage(e);return}dropLoot(e);if(crit){let a=Math.atan2(e.y-p.y,e.x-p.x);flying.push({...e,vx:Math.cos(a)*540,vy:Math.sin(a)*540,t:.65,damage:damage*CONFIG.collision,seen:new Set()})}}}
-function stun(e,n){if(e.type!=='boss'&&!e.dead&&(e.immune||0)<=time){e.stun=time+n;e.immune=time+n+1}}
-function hurt(n){if(p.inv<=0){if(p.shield>0)p.shield--;else p.hp=Math.max(0,p.hp-n);p.inv=.65}}
+function hit(e,damage,canCrit=true){if(e.dead)return;let crit=canCrit&&Math.random()<CONFIG.crit;e.hp-=damage*(crit?CONFIG.critMultiplier:1);p.charge=Math.min(100,p.charge+2);effects.push({x:e.x,y:e.y,t:.35,text:crit?'CRITICAL!':String(Math.round(damage)),color:crit?'#ffb329':'#fff'});if(e.hp<=0){e.dead=true;kills++;p.charge=Math.min(100,p.charge+5+supportValue('battery'));if(e.type==='boss'){clearStage(e);return}dropLoot(e);if(crit){let a=Math.atan2(e.y-p.y,e.x-p.x);flying.push({...e,vx:Math.cos(a)*540,vy:Math.sin(a)*540,t:.65,damage:damage*CONFIG.collision,seen:new Set()})}}}
+function canDisplaceOrStun(e){return !e.dead&&e.type!=='boss'}
+function stun(e,n){if(canDisplaceOrStun(e)&&(e.immune||0)<=time){e.stun=time+n;e.immune=time+n+1}}
+function hurt(n){
+ if(p.inv>0)return;
+ const absorbed=Math.min(p.shield,n);
+ p.shield-=absorbed;
+ p.hp=Math.max(0,p.hp-(n-absorbed));
+ p.inv=.65;
+}
 function finish(msg){ended=true;choosing=false;$('choices').hidden=true;$('result').textContent=msg;$('overlay').hidden=false}
 function clearStage(boss){
  clearing=true;
@@ -288,11 +301,12 @@ function update(dt){
   return;
  }
  time+=dt;
- if(p.shield<(supportLevels.dictionary||0)){
+ const shieldMax=supportValue('dictionary');
+ if(p.shield<shieldMax){
   p.shieldTimer+=dt;
-  if(p.shieldTimer>=10){p.shield++;p.shieldTimer-=10}
+  if(p.shieldTimer>=10-1e-9){p.shield=shieldMax;p.shieldTimer=0}
  }
- const speed=CONFIG.speed*(1+.03*(supportLevels.sneakers||0));
+ const speed=CONFIG.speed*(1+supportValue('sneakers')/100);
  p.swing=Math.max(0,(p.swing||0)-dt);p.inv-=dt;let dx=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft')),dy=Number(keys.has('s')||keys.has('arrowdown'))-Number(keys.has('w')||keys.has('arrowup'));if(dx||dy){p.dir=Math.abs(dx)>Math.abs(dy)?dx>0?'right':'left':dy>0?'player':'back';let n=Math.hypot(dx,dy);move(p,dx/n*speed*dt,dy/n*speed*dt)}updateSpawns();
 for(const e of enemies)updateEnemy(e,dt);
 for(const s of shots){
@@ -302,7 +316,7 @@ for(const s of shots){
   const target=enemies.find(e=>!e.dead&&dist(s,e)<e.r+5);
   if(target){hit(target,6,false);s.t=0}
  }else if(dist(s,p)<p.r+5){
-  if(supportLevels.pot_lid&&Math.random()<.1*supportLevels.pot_lid){
+  if(supportLevels.pot_lid&&Math.random()<supportValue('pot_lid')/100){
    s.reflected=true;s.vx*=-1;s.vy*=-1;s.t=2;
   }else{hurt(6);s.t=0}
  }
@@ -362,7 +376,7 @@ for(const [k,lv] of Object.entries(levels)){
  const halfAngle=Math.acos(.55)*(.6+.1*(lv-1));
  targets=targets.filter(e=>Math.cos(Math.atan2(e.y-p.y,e.x-p.x)-dir)>Math.cos(halfAngle));
  effects.push({kind:'sound_wave',x:p.x,y:p.y,dir,halfAngle,r:w.range,t:waveDuration});
- }for(const e of targets){hit(e,damage);if(k==='frying_pan')stun(e,1);if(k==='hammer'&&!e.dead){let a=Math.atan2(e.y-p.y,e.x-p.x);move(e,Math.cos(a)*45,Math.sin(a)*45)}}p.swing=.18;}
+ }for(const e of targets){hit(e,damage);if(k==='frying_pan')stun(e,1);if(k==='hammer'&&canDisplaceOrStun(e)){let a=Math.atan2(e.y-p.y,e.x-p.x);move(e,Math.cos(a)*45,Math.sin(a)*45)}}p.swing=.18;}
  cooldowns[k]=nextAttack;
 }
 updateZones(dt);
@@ -387,7 +401,7 @@ function equip(k){
  if(!canEquip(k))return false;
  const owned=supports[k]?supportLevels:levels;
  owned[k]=(owned[k]||0)+1;
- if(k==='dictionary')p.shield++;
+ if(k==='dictionary')p.shield+=supportValue(k)-supportValue(k,owned[k]-1);
  return true;
 }
 function showChoices(){
@@ -403,7 +417,7 @@ function showChoices(){
   const b=document.createElement('button');
   if(k){
    const info=supports[k]||CONFIG.weapons[k],lv=supportLevels[k]||levels[k];
-   b.innerHTML='<span>'+(supports[k]?'보조무기':'무기')+'</span><img alt="" src="'+icons+k+'.png">'+info.name+' · '+(lv?'Lv.'+(lv+1):'신규 획득')+'<span>'+(info.desc||'')+'</span>';
+   b.innerHTML='<span>'+(supports[k]?'보조무기':'무기')+'</span><img alt="" src="'+icons+k+'.png">'+info.name+' · '+(lv?'Lv.'+(lv+1):'신규 획득')+'<span>'+(info.desc?info.desc(supportValue(k,(lv||0)+1)):'')+'</span>';
   }else b.textContent='계속';
   b.onclick=()=>{
    if(!choosing||(k&&!equip(k)))return;
@@ -473,7 +487,7 @@ if(levels.spinning_top)for(let i=0;i<levels.spinning_top;i++){
 let hy=Math.max(4,p.y-57);ctx.fillStyle='#182329';ctx.fillRect(p.x-24,hy,48,7);ctx.fillStyle=p.hp>CONFIG.maxHp*.3?'#69e394':'#ff6969';ctx.fillRect(p.x-23,hy+1,46*p.hp/CONFIG.maxHp,5);ctx.strokeStyle='#fff';ctx.strokeRect(p.x-24,hy,48,7);
 if(p.shield){
  ctx.strokeStyle='#80ebff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(p.x,p.y-16,32,0,Math.PI*2);ctx.stroke();ctx.lineWidth=1;
- ctx.fillStyle='#80ebff';ctx.fillRect(p.x-24,hy-5,48*p.shield/supportLevels.dictionary,3);
+ ctx.fillStyle='#80ebff';ctx.fillRect(p.x-24,hy-5,48*p.shield/supportValue('dictionary'),3);
 }
 for(const s of shots){ctx.fillStyle=s.reflected?'#89ffdf':'#e9bc4d';ctx.beginPath();ctx.arc(s.x,s.y,5,0,7);ctx.fill()}for(const e of effects){if(e.kind==='sweep'){drawSweep(e);continue}if(e.kind==='sound_wave'){drawWave(e);continue}ctx.strokeStyle='#fff0a0';ctx.fillStyle=e.color||'#fff';if(e.r){ctx.beginPath();ctx.arc(e.x,e.y,e.r,0,7);ctx.stroke()}else{if(asset('impact')&&e.t>.22)ctx.drawImage(asset('impact'),e.x-24,e.y-40,48,48);ctx.font='bold 15px sans-serif';ctx.fillText(e.text,e.x-15,e.y-28-(.35-e.t)*40)}}if(paused){ctx.fillStyle='#0008';ctx.fillRect(0,0,W,H);ctx.fillStyle='#fff';ctx.font='bold 32px sans-serif';ctx.fillText('일시정지',410,300)}$('charge').textContent=Math.floor(p.charge)+'%';$('energy').value=p.charge;
  $('phase').textContent=bossSpawned?'보스전 경과':'남은 시간';
