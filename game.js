@@ -13,7 +13,7 @@ const playTop=Math.max(...fixtures.map(o=>o.y+o.h));
 const base='assets/jinsang_pixel_assets_v0.2/', icons='assets/jinsang_item_icons_v0.6/';
 const paths={floor_a:'tiles/floor_a.png',floor_b:'tiles/floor_b.png',shelf:'props/shelf.png',fridge:'props/fridge.png',counter:'props/counter.png',player_front:'characters/player_front.png',player_back:'characters/player_back.png',player_left:'characters/player_left.png',player_right:'characters/player_right.png',player_attack_left:'characters/player_attack_left.png',player_attack_right:'characters/player_attack_right.png',shouter_front:'characters/shouter_front.png',shouter_left:'characters/shouter_left.png',shouter_right:'characters/shouter_right.png',drunk_front:'characters/drunk_front.png',coin_front:'characters/coin_front.png',impact:'effects/impact.png'};
 let ready=false;
-async function loadAssets(){let entries=[...['enemy','drunk','coin'].map(k=>[k+'_motion','assets/enemy_motion/'+k+'_atlas.png']),...Object.entries(paths).map(([k,v])=>[k,base+v]),...[...Object.keys(CONFIG.weapons),'bb_pellet','sound_wave','first_aid','field_gold','field_xp','field_energy_drink','field_magnet'].map(k=>[k,icons+k+'.png'])];let results=await Promise.all(entries.map(([k,url])=>new Promise(resolve=>{let im=new Image();im.onload=()=>{images.set(k,im);resolve(true)};im.onerror=()=>resolve(false);im.src=url})));ready=true; $('status').hidden=results.every(Boolean); if(!$('status').hidden)$('status').textContent='일부 에셋 로드 실패: 압축을 모두 해제했는지 확인하세요.';}
+async function loadAssets(){let entries=[...['enemy','drunk','coin'].map(k=>[k+'_motion','assets/enemy_motion/'+k+'_atlas.png']),...Object.entries(paths).map(([k,v])=>[k,base+v]),...[...Object.keys(CONFIG.weapons),'bb_pellet','sound_wave','first_aid','field_gold','field_xp','field_energy_drink','field_magnet','lego_zone','glue_zone','lego_box'].map(k=>[k,icons+k+'.png'])];let results=await Promise.all(entries.map(([k,url])=>new Promise(resolve=>{let im=new Image();im.onload=()=>{images.set(k,im);resolve(true)};im.onerror=()=>resolve(false);im.src=url})));ready=true; $('status').hidden=results.every(Boolean); if(!$('status').hidden)$('status').textContent='일부 에셋 로드 실패: 압축을 모두 해제했는지 확인하세요.';}
 let drops=[],xp=0,level=1,gold=0,need=6,choosing=false,levels={},p,enemies,flying,effects,shots,time,spawned,clearing,attack,kills,paused,ended,weapon,last,bossSpawned;
 function reset(){drops=[];xp=0;level=1;gold=0;need=6;choosing=false;levels={fist:1};cooldowns={};projectiles=[];zones=[];$('choices').hidden=true;p={x:480,y:470,r:16,hp:CONFIG.maxHp,charge:0,inv:0,dir:'player'};enemies=[];flying=[];effects=[];shots=[];time=0;spawned=0;clearing=false;attack=0;kills=0;paused=false;ended=false;weapon='fist';bossSpawned=false;keys.clear();$('overlay').hidden=true}reset();$('restart').onclick=$('again').onclick=reset;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -87,6 +87,50 @@ function collectLoot(dt){
  }
  drops=drops.filter(d=>!d.dead);
 }
+function updateZones(dt){
+ for(const z of zones){
+  let activeTime=dt;
+  if(z.flight>0){
+   z.flight-=dt;
+   if(z.flight>0)continue;
+   activeTime=-z.flight;
+   z.flight=0;
+  }
+  z.t-=activeTime;
+  z.tick-=activeTime;
+  if(z.t>1e-8&&z.kind==='lego'&&z.tick<=0){
+   for(const e of enemies)if(!e.dead&&dist(z,e)<z.r+e.r)hit(e,z.damage);
+   z.tick+=.6;
+  }
+ }
+ zones=zones.filter(z=>z.t>0);
+}
+function drawGroundZones(){
+ for(const z of zones){
+  if(z.flight>0)continue;
+  const spread=Math.min(1,(3-z.t)/.16);
+  const radius=Math.round(z.r*(1-.65*(1-spread)**3));
+  ctx.save();
+  ctx.globalAlpha=Math.min(1,z.t/.25)*(z.kind==='glue'?.85:1);
+  sprite(z.kind+'_zone',Math.round(z.x)-radius,Math.round(z.y)-radius,2*radius,2*radius,'#b9d8fa');
+  ctx.restore();
+ }
+}
+function drawZoneThrows(){
+ for(const z of zones){
+  if(z.flight<=0)continue;
+  const u=1-z.flight/z.duration;
+  const lift=4*u*(1-u);
+  const x=z.ox+(z.x-z.ox)*u,y=z.oy+(z.y-z.oy)*u;
+  ctx.save();
+  ctx.fillStyle='#10202c55';
+  ctx.beginPath();ctx.ellipse(x,y+14*(1-u),10-4*lift,4-2*lift,0,0,Math.PI*2);ctx.fill();
+  ctx.translate(Math.round(x),Math.round(y-52*lift));
+  ctx.rotate((z.x>=z.ox?1:-1)*u*Math.PI*(z.kind==='lego'?2:1));
+  sprite(z.kind==='lego'?'lego_box':'glue',-18,-18,36,36,'#fff');
+  ctx.restore();
+ }
+}
 function drawLoot(){
  for(const d of drops){
   const size=dropSizes[d.kind];
@@ -139,7 +183,7 @@ function updateEnemy(e,dt){
  if(e.phase==='move'){
   e.aim=angle;
   if(d>spec.range){
-   const slow=zones.some(z=>z.kind==='glue'&&dist(z,e)<z.r);
+   const slow=zones.some(z=>z.flight<=0&&z.kind==='glue'&&dist(z,e)<z.r);
    const step=e.speed*dt*(slow?.5:1);
    move(e,Math.cos(angle)*step,Math.sin(angle)*step);
    return;
@@ -228,7 +272,11 @@ for(const [k,lv] of Object.entries(levels)){
  if(['bb','baseball','boomerang','rubber_ball'].includes(k)){
  const size=k==='boomerang'?Math.round(topSize*.75*1.05**(lv-1)):24;
  projectiles.push({kind:k,size,x:p.x,y:p.y-10,target,damage,t:2,age:0,seen:new Set(),left:k==='rubber_ball'?Math.min(5,2+lv):1,ox:p.x,oy:p.y});
- }else if(k==='lego'||k==='glue'){zones.push({kind:k,x:target.x,y:target.y,r:55,t:3,tick:0,damage});}
+ }else if(k==='lego'||k==='glue'){
+  const duration=.22+dist(p,target)/1200;
+  zones.push({kind:k,x:target.x,y:target.y,ox:p.x,oy:p.y-20,
+   flight:duration,duration,r:55,t:3,tick:0,damage});
+ }
  else {if(['fist','hammer','fly_swatter'].includes(k))targets=targets.slice(0,1);if(k==='megaphone'){let dir={right:0,left:Math.PI,back:-Math.PI/2,player:Math.PI/2}[p.dir];
  const halfAngle=Math.acos(.55)*(.6+.1*(lv-1));
  targets=targets.filter(e=>Math.cos(Math.atan2(e.y-p.y,e.x-p.x)-dir)>Math.cos(halfAngle));
@@ -236,7 +284,7 @@ for(const [k,lv] of Object.entries(levels)){
  }for(const e of targets){hit(e,damage);if(k==='frying_pan')stun(e,1);if(k==='hammer'&&!e.dead){let a=Math.atan2(e.y-p.y,e.x-p.x);move(e,Math.cos(a)*45,Math.sin(a)*45)}}if(k!=='megaphone')effects.push({x:p.x,y:p.y,t:.18,r:w.range});p.swing=.18;}
  cooldowns[k]=w.period;
 }
-for(const z of zones){z.t-=dt;z.tick-=dt;if(z.kind==='lego'&&z.tick<=0){for(const e of enemies)if(!e.dead&&dist(z,e)<z.r+e.r)hit(e,z.damage);z.tick=.6}}zones=zones.filter(z=>z.t>0);
+updateZones(dt);
 for(const q of projectiles){q.t-=dt;q.age+=dt;if(q.kind==='boomerang'){let a=Math.atan2(q.target.y-q.oy,q.target.x-q.ox),u=Math.min(1,q.age/1.2),forward=Math.sin(Math.PI*u)*210,side=Math.sin(2*Math.PI*u)*55;q.x=q.ox+Math.cos(a)*forward-Math.sin(a)*side;q.y=q.oy+Math.sin(a)*forward+Math.cos(a)*side;for(const e of enemies)if(!e.dead&&!q.seen.has(e)&&dist(q,e)<e.r+q.size/2){q.seen.add(e);hit(e,q.damage)}if(u>=1)q.t=0;continue;}
  let d=dist(q,q.target),step=420*dt;
  if(q.target.dead){
@@ -276,7 +324,8 @@ function drawWave(e){
  }
  ctx.restore();
 }
-function draw(){ctx.fillStyle='#aab7ad';ctx.fillRect(0,0,W,H);for(let y=0;y<H;y+=32)for(let x=0;x<W;x+=32){if(asset('floor'))ctx.drawImage(asset((x/32+y/32)%2?'floor_a':'floor_b')||asset('floor'),x,y,32,32);else{ctx.strokeStyle='#98a69e';ctx.strokeRect(x,y,32,32)}}ctx.strokeStyle='#526c61';ctx.lineWidth=8;ctx.strokeRect(4,4,W-8,H-8);ctx.lineWidth=1;for(const o of fixtures){sprite(o.id,o.x,o.y,o.w,o.h,'#657d72');if(!asset(o.id)){ctx.fillStyle='#fff';ctx.font='14px sans-serif';ctx.fillText({shelf:'진열대',fridge:'냉장고',counter:'계산대'}[o.id],o.x+8,o.y+24)}}drawLoot();for(const z of zones){ctx.globalAlpha=.55;ctx.fillStyle=z.kind==='glue'?'#d9e9ac':'#e8a34b';ctx.beginPath();ctx.arc(z.x,z.y,z.r,0,7);ctx.fill();ctx.globalAlpha=1;sprite(z.kind,z.x-15,z.y-15,30,30,'#ddd')}let actors=[...enemies,...flying,p].sort((a,b)=>a.y-b.y);for(const e of actors){let is=e===p,id=is?p.dir:e.type==='boss'?'drunk':e.type;if(is&&!asset(id))id='player';if(is&&p.swing>0)id=p.dir==='left'?'player_attack_left':'player_attack_right';if(!is&&e.type==='enemy')id=p.x<e.x?'shouter_left':'shouter_right';let size=actorSize(e.type);ctx.globalAlpha=is&&p.inv>0&&Math.floor(p.inv*15)%2?.45:1;if(is)sprite(id,e.x-size/2,e.y-size+e.r,size,size,'#287caa');else drawEnemy(e,size,id);ctx.globalAlpha=1;if(!is&&!e.dead){ctx.fillStyle='#30383a';ctx.fillRect(e.x-17,e.y+e.r-size-9,34,4);ctx.fillStyle='#ee795c';ctx.fillRect(e.x-17,e.y+e.r-size-9,34*e.hp/e.max,4)}}
+function draw(){ctx.fillStyle='#aab7ad';ctx.fillRect(0,0,W,H);for(let y=0;y<H;y+=32)for(let x=0;x<W;x+=32){if(asset('floor'))ctx.drawImage(asset((x/32+y/32)%2?'floor_a':'floor_b')||asset('floor'),x,y,32,32);else{ctx.strokeStyle='#98a69e';ctx.strokeRect(x,y,32,32)}}ctx.strokeStyle='#526c61';ctx.lineWidth=8;ctx.strokeRect(4,4,W-8,H-8);ctx.lineWidth=1;for(const o of fixtures){sprite(o.id,o.x,o.y,o.w,o.h,'#657d72');if(!asset(o.id)){ctx.fillStyle='#fff';ctx.font='14px sans-serif';ctx.fillText({shelf:'진열대',fridge:'냉장고',counter:'계산대'}[o.id],o.x+8,o.y+24)}}drawGroundZones();drawLoot();let actors=[...enemies,...flying,p].sort((a,b)=>a.y-b.y);for(const e of actors){let is=e===p,id=is?p.dir:e.type==='boss'?'drunk':e.type;if(is&&!asset(id))id='player';if(is&&p.swing>0)id=p.dir==='left'?'player_attack_left':'player_attack_right';if(!is&&e.type==='enemy')id=p.x<e.x?'shouter_left':'shouter_right';let size=actorSize(e.type);ctx.globalAlpha=is&&p.inv>0&&Math.floor(p.inv*15)%2?.45:1;if(is)sprite(id,e.x-size/2,e.y-size+e.r,size,size,'#287caa');else drawEnemy(e,size,id);ctx.globalAlpha=1;if(!is&&!e.dead){ctx.fillStyle='#30383a';ctx.fillRect(e.x-17,e.y+e.r-size-9,34,4);ctx.fillStyle='#ee795c';ctx.fillRect(e.x-17,e.y+e.r-size-9,34*e.hp/e.max,4)}}
+drawZoneThrows();
 if(levels.drone)for(const d of dronePositions(levels.drone))sprite('drone',Math.round(d.x)-18,Math.round(d.y)-18,36,36,'#ddd');
 for(const q of projectiles){
  if(q.kind==='boomerang'){
