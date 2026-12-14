@@ -24,7 +24,7 @@ const combos={
  mjolnir:{name:'묠니르',parts:['hammer','battery'],damage:75,period:1.7,desc:'연쇄 번개 · 최대 5명에게 추가 피해 30'},
  slime_ball:{name:'슬라임볼',parts:['rubber_ball','glue'],damage:22,period:1.2,range:240,targets:5,desc:'최대 5명에게 튕기며 감속 장판 생성'},
  reflect_top:{name:'반사 팽이',parts:['spinning_top','pot_lid'],damage:20,period:.8,count:5,desc:'팽이 5개 · 30% 확률로 투사체 피해의 80% 반사'},
- magic_pitch:{name:'마구',parts:['baseball','boomerang'],damage:30,period:4,range:300,desc:'3초간 전진하며 최대 6명 흡입 · 초당 피해 30'},
+ magic_pitch:{name:'마구',parts:['baseball','boomerang'],damage:30,period:4,range:300,speed:115,desc:'3초간 전진하며 최대 6명 흡입 · 초당 피해 30'},
  bb_drone:{name:'비비탄 드론',parts:['bb','drone'],damage:22,period:.9,count:4,desc:'드론 4대가 각각 4방향으로 동시 발사'},
  aluminum_bat:{name:'알루미늄 배트',parts:['bat','frying_pan'],damage:52,period:.8,range:105,arc:120,desc:'전방 부채꼴 범위 타격 · 1초 스턴'}
 };
@@ -104,7 +104,7 @@ function drawBolt(e){
  ctx.translate(e.x,e.y);
  ctx.rotate(Math.atan2(dy,dx));
  ctx.globalAlpha=Math.min(1,e.t*10);
- const height=Math.min(68,24+length*.24);
+ const height=1.25*Math.min(68,24+length*.24);
  if(Math.floor(e.t*40)%2)ctx.scale(1,-1);
  if(bolt)ctx.drawImage(bolt,-length*.04,-height/2,length*1.08,height);
  else{
@@ -155,7 +155,7 @@ function castPitch(target,damage){
  projectiles.push({kind:'magic_pitch',damage,angle,x:p.x,y:p.y,ox:p.x,oy:p.y,t:3,age:0,caught:new Map()});
 }
 function advancePitch(q,dt){
- const u=Math.min(1,q.age/3),forward=u*300,side=Math.sin(Math.PI*u)*65;
+ const u=Math.min(1,q.age/3),forward=u*3*combos.magic_pitch.speed,side=Math.sin(Math.PI*u)*65;
  q.x=q.ox+Math.cos(q.angle)*forward-Math.sin(q.angle)*side;
  q.y=q.oy+Math.sin(q.angle)*forward+Math.cos(q.angle)*side;
  for(const e of enemies){
