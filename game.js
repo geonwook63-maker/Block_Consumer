@@ -24,7 +24,7 @@ const limits={weapon:6,support:3};
 const supports={
  dictionary:{name:'사전',base:10,step:5,desc:n=>'보호막 내구도 '+n},
  battery:{name:'배터리',base:.2,step:.2,desc:n=>'처치당 추가 충전 +'+n+'%p'},
- pot_lid:{name:'냄비뚜껑',base:10,step:5,desc:n=>'투사체 반사 '+n+'% (술병 제외)'},
+ pot_lid:{name:'냄비뚜껑',base:10,step:5,desc:n=>'투사체 반사 '+n+'% (보스 공격 제외)'},
  stopwatch:{name:'스톱워치',base:5,step:5,desc:n=>'공격 속도 +'+n+'%'},
  sneakers:{name:'운동화',base:3,step:3,desc:n=>'이동 속도 +'+n+'%'}
 };
@@ -87,7 +87,7 @@ function spawnEnemy(boss=false){
   if(dist({x,y},p)>180)break;
   if(i===29)return false;
  }
-let type=boss?'boss':time>45&&Math.random()<.25?'coin':time>20&&Math.random()<.35?'drunk':'enemy';let hp={enemy:50,drunk:120,coin:70,boss:850}[type];enemies.push({x,y,r:boss?25:15,hp,max:hp,type,speed:{enemy:80,drunk:48,coin:65,boss:65}[type],phase:"move",aim:0,nextThrow:boss?time+bossThrow.period:Infinity});return true}
+let type=boss?'boss':time>45&&Math.random()<.25?'coin':time>20&&Math.random()<.35?'drunk':'enemy';let hp={enemy:50,drunk:120,coin:70,boss:1000}[type];enemies.push({x,y,r:boss?25:15,hp,max:hp,type,speed:{enemy:80,drunk:48,coin:65,boss:65}[type],phase:"move",aim:0,nextThrow:boss?time+bossThrow.period:Infinity,normalThrows:0});return true}
 const dropSizes={xp:16,gold:18,first_aid:30,magnet:30,energy_drink:30};
 function dropLoot(e,rewardOnly=false){
  drops.push({x:e.x,y:e.y,kind:'xp'});
@@ -244,7 +244,6 @@ function hit(e,damage,source){
  const crit=meleeWeapons.has(source)&&!e.critImmune&&Math.random()<CONFIG.crit;
  const dealt=damage*(crit?CONFIG.critMultiplier:1)*(e.type==='boss'?.9:1);
  e.hp-=dealt;
- if(e.type==='boss'&&e.hp>0&&e.hp<=e.max/2&&e.nextBurst==null)e.nextBurst=time+bossThrow.burstPeriod;
  effects.push({x:e.x,y:e.y,t:.35,text:crit?'CRITICAL!':String(Math.round(dealt)),color:crit?'#ffb329':'#fff'});
  if(e.hp>0)return;
  e.dead=true;kills++;
@@ -325,10 +324,10 @@ function updateSpawns(){
 const enemyAttacks={
  enemy:{wind:.5,active:.1,recovery:1,range:46,arc:70,damage:8},
  drunk:{wind:.8,active:.2,recovery:1.5,range:68,arc:150,damage:8},
- boss:{wind:.8,active:.2,recovery:1.5,range:86,arc:150,damage:18},
+ boss:{wind:.8,active:.2,recovery:1.5,range:86,arc:150,damage:25},
  coin:{wind:.6,active:.1,recovery:1.5,range:190}
 };
-const bossThrow={period:4,burstPeriod:10,gap:.5,wind:1,active:.2,recovery:2,damage:12,speed:280,spread:Math.PI/12};
+const bossThrow={period:4,gap:.5,wind:1,active:.2,recovery:2,damage:20,speed:280,spread:Math.PI/12};
 function throwBottles(e,aim,count){
  const half=(count-1)/2;
  for(let i=-half;i<=half;i++){
@@ -337,39 +336,38 @@ function throwBottles(e,aim,count){
    damage:bossThrow.damage,r:9,t:4,age:0});
  }
 }
-// Throws have independent clocks. Neither a melee swing nor a volley consumes a scheduled throw.
+// nextThrow is a release deadline. Wind-up is part of the four-second interval.
 function updateBossThrows(e,angle){
  const now=time+1e-9;
- const {period,burstPeriod,wind,active,recovery,gap}=bossThrow;
- if(e.hp<=e.max/2&&e.nextBurst==null)e.nextBurst=time+burstPeriod;
- if(now>=e.nextThrow){
-  e.single={fire:e.nextThrow+wind,aim:angle};
-  e.nextThrow+=period;
+ const {period,wind,active,recovery,gap}=bossThrow;
+ if(!e.throwAttack&&now>=e.nextThrow-wind){
+  const burst=e.hp<e.max/2&&e.normalThrows===2;
+  e.throwAttack={burst,aim:angle,index:0,fire:e.nextThrow};
  }
- if(now>=e.nextBurst){
-  e.volley={fire:e.nextBurst+wind,index:0,aim:angle};
-  e.nextBurst+=burstPeriod;
- }
- e.throwPose=null;
- for(const key of ['single','volley']){
-  const attack=e[key];
-  if(!attack)continue;
-  const burst=key==='volley';
-  if(!attack.done&&now>=attack.fire){
-   if(burst)attack.aim=angle;
-   throwBottles(e,attack.aim,burst&&attack.index===4?5:3);
-   attack.last=attack.fire;
-   if(burst&&++attack.index<5)attack.fire+=gap;
-   else attack.done=true;
-  }
-  const striking=attack.last!=null&&now<attack.last+active;
-  if(attack.done&&now>=attack.last+active+recovery){e[key]=null;continue}
-  const phase=striking?'attack':attack.done?'recovery':'windUp';
-  if(burst&&phase==='windUp')attack.aim=angle;
-  if(!e.throwPose||phase==='attack'||(phase==='windUp'&&e.throwPose.phase!=='attack')){
-   e.throwPose={phase,aim:attack.aim};
+ const attack=e.throwAttack;
+ if(!attack)return;
+ if(!attack.done&&now>=attack.fire){
+  if(attack.burst)attack.aim=angle;
+  attack.index++;
+  throwBottles(e,attack.aim,attack.index===5?5:3);
+  attack.last=attack.fire;
+  if(attack.burst&&attack.index<5){
+   attack.fire+=gap;
+  }else{
+   attack.done=true;
+   e.normalThrows=!attack.burst&&e.hp<e.max/2?e.normalThrows+1:0;
+   e.nextThrow=attack.last+period;
   }
  }
+ if(attack.done&&now>=attack.last+active+recovery){
+  e.throwAttack=null;
+  e.throwPose=null;
+  return;
+ }
+ const striking=attack.last!=null&&now<attack.last+active;
+ const phase=striking?'attack':attack.done?'recovery':'windUp';
+ if(attack.burst&&phase==='windUp')attack.aim=angle;
+ e.throwPose={phase,aim:attack.aim};
 }
 function updateEnemy(e,dt){
  if(e.dead||e.stun>time)return;
