@@ -244,6 +244,7 @@ function hit(e,damage,source){
  const crit=meleeWeapons.has(source)&&!e.critImmune&&Math.random()<CONFIG.crit;
  const dealt=damage*(crit?CONFIG.critMultiplier:1)*(e.type==='boss'?.9:1);
  e.hp-=dealt;
+ if(e.type==='boss'&&e.hp>0&&e.hp<=e.max/2&&e.nextBurst==null)e.nextBurst=time+bossThrow.burstPeriod;
  effects.push({x:e.x,y:e.y,t:.35,text:crit?'CRITICAL!':String(Math.round(dealt)),color:crit?'#ffb329':'#fff'});
  if(e.hp>0)return;
  e.dead=true;kills++;
@@ -327,19 +328,59 @@ const enemyAttacks={
  boss:{wind:.8,active:.2,recovery:1.5,range:86,arc:150,damage:18},
  coin:{wind:.6,active:.1,recovery:1.5,range:190}
 };
-const bossThrow={period:4,wind:1,active:.2,recovery:2,damage:12,speed:280,spread:Math.PI/12};
+const bossThrow={period:4,burstPeriod:10,gap:.5,wind:1,active:.2,recovery:2,damage:12,speed:280,spread:Math.PI/12};
+function throwBottles(e,aim,count){
+ const half=(count-1)/2;
+ for(let i=-half;i<=half;i++){
+  const angle=aim+i*bossThrow.spread;
+  shots.push({kind:'bottle',x:e.x,y:e.y,vx:Math.cos(angle)*bossThrow.speed,vy:Math.sin(angle)*bossThrow.speed,
+   damage:bossThrow.damage,r:9,t:4,age:0});
+ }
+}
+// Throws have independent clocks. Neither a melee swing nor a volley consumes a scheduled throw.
+function updateBossThrows(e,angle){
+ const now=time+1e-9;
+ const {period,burstPeriod,wind,active,recovery,gap}=bossThrow;
+ if(e.hp<=e.max/2&&e.nextBurst==null)e.nextBurst=time+burstPeriod;
+ if(now>=e.nextThrow){
+  e.single={fire:e.nextThrow+wind,aim:angle};
+  e.nextThrow+=period;
+ }
+ if(now>=e.nextBurst){
+  e.volley={fire:e.nextBurst+wind,index:0,aim:angle};
+  e.nextBurst+=burstPeriod;
+ }
+ e.throwPose=null;
+ for(const key of ['single','volley']){
+  const attack=e[key];
+  if(!attack)continue;
+  const burst=key==='volley';
+  if(!attack.done&&now>=attack.fire){
+   if(burst)attack.aim=angle;
+   throwBottles(e,attack.aim,burst&&attack.index===4?5:3);
+   attack.last=attack.fire;
+   if(burst&&++attack.index<5)attack.fire+=gap;
+   else attack.done=true;
+  }
+  const striking=attack.last!=null&&now<attack.last+active;
+  if(attack.done&&now>=attack.last+active+recovery){e[key]=null;continue}
+  const phase=striking?'attack':attack.done?'recovery':'windUp';
+  if(burst&&phase==='windUp')attack.aim=angle;
+  if(!e.throwPose||phase==='attack'||(phase==='windUp'&&e.throwPose.phase!=='attack')){
+   e.throwPose={phase,aim:attack.aim};
+  }
+ }
+}
 function updateEnemy(e,dt){
  if(e.dead||e.stun>time)return;
- const baseAttack=enemyAttacks[e.type],d=dist(e,p);
- const due=e.type==='boss'&&time+1e-9>=e.nextThrow;
- // A melee attack already in progress also counts for a close-range turn.
- if(due&&d<=baseAttack.range)e.nextThrow=time+bossThrow.period;
+ const spec=enemyAttacks[e.type],d=dist(e,p);
  const angle=Math.atan2(p.y-e.y,p.x-e.x);
+ if(e.type==='boss')updateBossThrows(e,angle);
  if(e.phase==='move'){
   e.aim=angle;
-  e.throwing=due&&d>baseAttack.range;
-  if(e.throwing)e.nextThrow=time+bossThrow.period;
-  if(!e.throwing&&d>baseAttack.range){
+  if(e.throwPose&&e.throwPose.phase!=='recovery')return;
+  if(d>spec.range){
+   if(e.throwPose)return;
    const step=e.speed*dt*(time<e.slowUntil ? 1-e.slow : 1);
    move(e,Math.cos(angle)*step,Math.sin(angle)*step);
    return;
@@ -349,7 +390,7 @@ function updateEnemy(e,dt){
   e.struck=false;
   return;
  }
- const spec=e.throwing?bossThrow:baseAttack;
+
  e.elapsed+=dt;
  const t=e.elapsed+1e-9;
  if(t<spec.wind)return;
@@ -363,14 +404,7 @@ function updateEnemy(e,dt){
  }
  e.phase='attack';
  if(e.struck)return;
- if(e.throwing){
-  for(const offset of [-spec.spread,0,spec.spread]){
-   const angle=e.aim+offset;
-   shots.push({kind:'bottle',x:e.x,y:e.y,vx:Math.cos(angle)*spec.speed,vy:Math.sin(angle)*spec.speed,
-    damage:spec.damage,r:9,t:4,age:0});
-  }
-  e.struck=true;
- }else if(e.type==='coin'){
+ if(e.type==='coin'){
   for(const offset of [-.22,0,.22]){
    const a=e.aim+offset;
    shots.push({x:e.x,y:e.y,vx:Math.cos(a)*220,vy:Math.sin(a)*220,t:2,damage:6,r:5,age:0});
@@ -386,13 +420,14 @@ function drawEnemy(e,size,fallback){
  const kind=e.type==='boss'?'drunk':e.type;
  const sheet=asset(kind+'_motion');
  if(!sheet)return sprite(fallback,e.x-size/2,e.y-size+e.r,size,size,'#b9574c');
- const dx=Math.cos(e.aim),dy=Math.sin(e.aim);
+ const pose=e.throwPose&&(e.throwPose.phase==='attack'||e.phase==='move'||e.phase==='recovery')?e.throwPose:e;
+ const dx=Math.cos(pose.aim),dy=Math.sin(pose.aim);
  // The shouter sheet orders its rows differently from the other two.
  const row=kind==='enemy'
   ?(Math.abs(dx)>Math.abs(dy)?(dx<0?1:2):(dy<0?3:0))
   :(Math.abs(dx)>Math.abs(dy)?(dx<0?2:3):(dy<0?1:0));
  const scale=size/64;
- ctx.drawImage(sheet,poseColumn[e.phase]*96,row*80,96,80,
+ ctx.drawImage(sheet,poseColumn[pose.phase]*96,row*80,96,80,
   Math.round(e.x-48*scale),Math.round(e.y+e.r-75*scale),96*scale,80*scale);
 }
 function update(dt){
