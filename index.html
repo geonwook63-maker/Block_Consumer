@@ -1,4 +1,4 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>진상퇴치반 | STAGE 01</title><link rel="stylesheet" href="style.css"></head><body><main><header><div><small>BLOCK CONSUMER / STAGE 01 / CONVENIENCE STORE</small><h1>진상퇴치반 <span>01. 편의점</span></h1></div><button id="restart">다시 시작</button></header>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>진상퇴치반 | STAGE 01</title><link rel="stylesheet" href="style.css"></head><body><main><header><div><small>BLOCK CONSUMER / STAGE 01 / CONVENIENCE STORE</small><h1>진상퇴치반 <span>01. 편의점</span></h1></div><div><button id="craft" disabled>무기 조합 · C</button> <button id="restart">다시 시작</button></div></header>
 <div class="arena">
  <section class="hud" aria-label="전투 현황">
   <div class="meter"><img src="assets/hud/energy.png" alt=""><div><b>일망타진</b><span id="charge">0%</span><progress id="energy" aria-label="필살기" value="0" max="100"></progress></div></div>
@@ -20,4 +20,24 @@
   </aside>
  </div><div id="choices" hidden></div><div id="overlay" hidden><h2 id="result"></h2><button id="again">재시작</button></div></div>
 
-<footer><span>WASD / 방향키 이동 · SPACE 일망타진 · P 일시정지</span></footer><p id="status">기존 에셋 불러오는 중…</p></main><script src="game.js"></script></body></html>
+<footer><span>WASD / 방향키 이동 · SPACE 일망타진 · P 일시정지</span></footer><p id="status">기존 에셋 불러오는 중…</p></main>
+<dialog id="combos" aria-labelledby="craftTitle">
+ <header><h2 id="craftTitle">무기 조합</h2><form method="dialog"><button>닫기 · Esc</button></form></header>
+ <p>두 재료가 모두 Lv.5이면 무료로 조합할 수 있습니다. 완성 무기는 일반 슬롯 한 칸을 사용하며 추가 강화는 없습니다.</p>
+ <p>조합하면 재료와 기존 효과가 사라지고 이번 판에는 재료가 다시 등장하지 않습니다.</p>
+ <div id="comboStatus" role="status"></div>
+ <div id="recipes"></div>
+</dialog>
+<script>
+window.addEventListener('error',function(event){
+ const status=document.getElementById('status');
+ if(event.target instanceof HTMLScriptElement){
+  status.textContent='실행 파일을 불러오지 못했습니다. '+event.target.src;
+ }else if(event.message){
+  status.textContent='게임 오류 · '+event.message+' ('+event.lineno+')';
+ }else return;
+ status.dataset.error='1';
+ status.hidden=false;
+},true);
+</script>
+<script src="game.js?v=0803"></script></body></html>

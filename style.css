@@ -80,3 +80,22 @@ progress::-moz-progress-bar{background:var(--fill)}
 #charge.charged{color:#13272f;background:#ffda69;padding:0 4px;border-radius:3px}
 .meter:has(.charged) img{filter:drop-shadow(0 0 5px #ffc438)}
 @media(prefers-reduced-motion:reduce){#game{transform:none!important}}
+
+#craft:not([data-count="0"]){color:#ffe7aa;border-color:#dfb664}
+#combos{width:min(665px,96vw);max-height:90vh;padding:0 18px 16px;background:#132329;color:#ebf5ef;border:1px solid #537c72;border-radius:12px;font-size:14px}
+#combos::backdrop{background:#061016c9}
+#combos header{position:sticky;top:0;background:#132329;padding:12px 0;border-bottom:1px solid #38554e}
+#combos h2{margin:0;font-size:21px}
+#combos p{margin:8px 0;line-height:1.5;color:#bfd2ce}
+#comboStatus,.pair .complete{color:#8fefbb}
+#recipes article{display:grid;grid-template-columns:54px 1fr auto;gap:12px;align-items:center;margin-top:8px;padding:10px;background:#203439;border:1px solid #365058;border-radius:8px;color:#b1c7c3;font-size:13px;word-break:keep-all}
+#recipes article.available{border-color:#7ad5aa;background:#213f39}
+#recipes strong{font-size:16px;color:#fff1c6}
+#recipes small{letter-spacing:0;font-size:13px;color:#b6d6ee}
+#recipes img{width:100%;image-rendering:pixelated}
+#recipes .pair img{width:24px;vertical-align:middle;margin-right:4px}
+.pair{margin:4px 0;color:#e6eeed}
+.pair span{white-space:nowrap}
+#recipes button{background:#80dfb4;color:#102822;font-weight:700}
+#recipes button:disabled,#craft:disabled{background:#253239;color:#9cb1ad;border-color:#405354;cursor:default}
+@media(max-width:520px){#recipes article{grid-template-columns:34px 1fr auto;gap:6px;padding:6px}#combos{padding:0 8px 10px}#recipes button{padding:9px 5px}#recipes small{display:block}}
