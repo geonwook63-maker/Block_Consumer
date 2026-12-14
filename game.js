@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id), c=$('game'), ctx=c.getContext('2d');ctx.imageSmoothingEnabled=false;
 const W=c.width,H=c.height, keys=new Set(), images=new Map();
 // Temporary balance values; tune here rather than in combat logic.
-const CONFIG={maxHp:150,duration:180,enemyCount:400,spawnRamp:.65,pickupRadius:20,bossSpawnRate:.3,speed:210,crit:.05,critMultiplier:1.5,collision:.6, weapons:{
+const CONFIG={maxHp:150,duration:180,enemyCount:400,spawnRamp:.65,pickupRadius:20,bossSpawnRate:.3,speed:180,crit:.05,critMultiplier:1.5,collision:.6, weapons:{
  fist:{name:"주먹",range:62,damage:18,period:0.5,damageGrowth:0.11,speedGrowth:0.05},
  bat:{name:"배트",range:95,arc:120,damage:26,period:1,damageGrowth:0.12,speedGrowth:0.03},
  frying_pan:{name:"프라이팬",range:85,arc:80,damage:14,period:1,damageGrowth:0.14,speedGrowth:0},
@@ -24,7 +24,7 @@ const limits={weapon:6,support:3};
 const supports={
  dictionary:{name:'사전',base:10,step:5,desc:n=>'보호막 내구도 '+n},
  battery:{name:'배터리',base:.2,step:.2,desc:n=>'처치당 추가 충전 +'+n+'%p'},
- pot_lid:{name:'냄비뚜껑',base:10,step:5,desc:n=>'투사체 반사 확률 '+n+'%'},
+ pot_lid:{name:'냄비뚜껑',base:10,step:5,desc:n=>'투사체 반사 '+n+'% (술병 제외)'},
  stopwatch:{name:'스톱워치',base:5,step:5,desc:n=>'공격 속도 +'+n+'%'},
  sneakers:{name:'운동화',base:3,step:3,desc:n=>'이동 속도 +'+n+'%'}
 };
@@ -327,7 +327,7 @@ const enemyAttacks={
  boss:{wind:.8,active:.2,recovery:1.5,range:86,arc:150,damage:18},
  coin:{wind:.6,active:.1,recovery:1.5,range:190}
 };
-const bossThrow={period:4,wind:1,active:.2,recovery:2,damage:12,speed:280};
+const bossThrow={period:4,wind:1,active:.2,recovery:2,damage:12,speed:280,spread:Math.PI/12};
 function updateEnemy(e,dt){
  if(e.dead||e.stun>time)return;
  const baseAttack=enemyAttacks[e.type],d=dist(e,p);
@@ -364,8 +364,11 @@ function updateEnemy(e,dt){
  e.phase='attack';
  if(e.struck)return;
  if(e.throwing){
-  shots.push({kind:'bottle',x:e.x,y:e.y,vx:Math.cos(e.aim)*spec.speed,vy:Math.sin(e.aim)*spec.speed,
-   damage:spec.damage,r:9,t:4,age:0});
+  for(const offset of [-spec.spread,0,spec.spread]){
+   const angle=e.aim+offset;
+   shots.push({kind:'bottle',x:e.x,y:e.y,vx:Math.cos(angle)*spec.speed,vy:Math.sin(angle)*spec.speed,
+    damage:spec.damage,r:9,t:4,age:0});
+  }
   e.struck=true;
  }else if(e.type==='coin'){
   for(const offset of [-.22,0,.22]){
@@ -418,8 +421,8 @@ for(const s of shots){
   const target=enemies.find(e=>!e.dead&&dist(s,e)<e.r+s.r);
   if(target){hit(target,s.damage);s.t=0}
  }else if(dist(s,p)<p.r+s.r){
-  if(supportLevels.pot_lid&&Math.random()<supportValue('pot_lid')/100){
-   s.reflected=true;s.vx*=-1;s.vy*=-1;s.t=s.kind==='bottle'?4:2;
+  if(s.kind!=='bottle'&&supportLevels.pot_lid&&Math.random()<supportValue('pot_lid')/100){
+   s.reflected=true;s.vx*=-1;s.vy*=-1;s.t=2;
   }else{hurt(s.damage);s.t=0}
  }
 }
@@ -611,7 +614,6 @@ for(const s of shots){
   ctx.save();
   ctx.translate(Math.round(s.x),Math.round(s.y));
   ctx.rotate(s.age*6*Math.PI);
-  if(s.reflected){ctx.shadowColor='#89ffdf';ctx.shadowBlur=6}
   sprite('bottle',-22,-8,44,16,'#4a974c');
   ctx.restore();
   continue;
