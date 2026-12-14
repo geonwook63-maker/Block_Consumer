@@ -20,8 +20,8 @@ const CONFIG={maxHp:150,duration:180,enemyCount:400,spawnRamp:.65,pickupRadius:2
 }};
 // block_consumer_weapon_growth_v5.xlsx, sections 07–08
 const combos={
- sonic_knuckle:{name:'음파 너클',parts:['fist','megaphone'],damage:36,period:.4,range:72,desc:'타격한 적 뒤로 피해 30%의 충격파'},
- mjolnir:{name:'묠니르',parts:['hammer','battery'],damage:75,period:1.7,desc:'타격 지점에 번개 · 최대 5명에게 추가 피해 30'},
+ sonic_knuckle:{name:'음파 너클',parts:['fist','megaphone'],damage:36,period:.4,range:72,desc:'타격한 적 뒤로 고정 피해 18의 파동'},
+ mjolnir:{name:'묠니르',parts:['hammer','battery'],damage:75,period:1.7,desc:'연쇄 번개 · 최대 5명에게 추가 피해 30'},
  slime_ball:{name:'슬라임볼',parts:['rubber_ball','glue'],damage:22,period:1.2,range:240,targets:5,desc:'최대 5명에게 튕기며 감속 장판 생성'},
  reflect_top:{name:'반사 팽이',parts:['spinning_top','pot_lid'],damage:20,period:.8,count:5,desc:'팽이 5개 · 30% 확률로 투사체 피해의 80% 반사'},
  magic_pitch:{name:'마구',parts:['baseball','boomerang'],damage:30,period:4,range:300,desc:'3초간 전진하며 최대 6명 흡입 · 초당 피해 30'},
@@ -75,31 +75,43 @@ function showCombos(){
   dialog.showModal();
  }
 }
-function comboStrike(k,target,damage){
+function comboStrike(k,target){
  if(k==='sonic_knuckle'){
   const dir=Math.atan2(target.y-p.y,target.x-p.x),r=110,halfAngle=Math.PI/4;
-  effects.push({kind:'sound_wave',x:target.x,y:target.y,dir,r,halfAngle,t:waveDuration});
+  effects.push({kind:'sound_wave',blue:true,x:target.x,y:target.y,dir,r,halfAngle,t:waveDuration});
   for(const other of enemies){
    if(other===target||other.dead||dist(other,target)>r+other.r)continue;
-   if(Math.cos(Math.atan2(other.y-target.y,other.x-target.x)-dir)>=Math.cos(halfAngle))hit(other,damage*.3,'echo');
+   if(Math.cos(Math.atan2(other.y-target.y,other.x-target.x)-dir)>=Math.cos(halfAngle))hit(other,18,'echo');
   }
  }else if(k==='mjolnir'){
   const nearby=enemies.filter(e=>!e.dead&&e!==target&&dist(e,target)<=CONFIG.weapons.hammer.range*3)
    .sort((a,b)=>dist(a,target)-dist(b,target)).slice(0,4);
+  // Keep the original damage timing and targets. Stagger only the visual links.
+  let from=p,step=0;
   for(const other of [target,...nearby]){
-   effects.push({kind:'bolt',x:other.x,y:other.y,t:.24});
+   const delay=step++*.055;
+   effects.push({kind:'bolt',x:from.x,y:from.y-20,endX:other.x,endY:other.y-20,t:.22+delay});
    if(!other.dead)hit(other,30,'lightning');
+   from=other;
   }
  }
 }
 function drawBolt(e){
+ if(e.t>.22)return;
+ const dx=e.endX-e.x,dy=e.endY-e.y,length=Math.hypot(dx,dy);
+ const bolt=asset('chain_lightning');
  ctx.save();
  ctx.translate(e.x,e.y);
- ctx.globalAlpha=Math.min(1,e.t*8);
- ctx.beginPath();
- ctx.moveTo(8,-95);ctx.lineTo(-9,-60);ctx.lineTo(5,-61);ctx.lineTo(-6,-36);ctx.lineTo(6,-38);ctx.lineTo(0,0);
- ctx.lineWidth=7;ctx.strokeStyle='#6195ff';ctx.stroke();
- ctx.lineWidth=3;ctx.strokeStyle='#fff9ba';ctx.stroke();
+ ctx.rotate(Math.atan2(dy,dx));
+ ctx.globalAlpha=Math.min(1,e.t*10);
+ const height=Math.min(68,24+length*.24);
+ if(Math.floor(e.t*40)%2)ctx.scale(1,-1);
+ if(bolt)ctx.drawImage(bolt,-length*.04,-height/2,length*1.08,height);
+ else{
+  ctx.strokeStyle='#a6efff';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(0,0);
+  ctx.lineTo(length*.35,-6);ctx.lineTo(length*.6,6);ctx.lineTo(length,0);ctx.stroke();
+ }
+ ctx.fillStyle='#edffff';ctx.fillRect(length-3,-3,6,6);
  ctx.restore();
 }
 function reflectAtTop(s){
@@ -162,13 +174,25 @@ function advancePitch(q,dt){
  }
 }
 function drawPitch(q){
- ctx.save();ctx.translate(q.x,q.y);ctx.rotate(q.age*6);
- ctx.lineWidth=3;ctx.strokeStyle='#bfeaffba';
+ const wind=asset('tornado');
+ ctx.save();
+ ctx.translate(q.x,q.y);
+ ctx.globalAlpha=Math.min(1,q.t*5,(q.age+.05)*8);
+ ctx.strokeStyle='#acf4fa';ctx.lineWidth=2;
  for(let i=0;i<3;i++){
-  ctx.rotate(Math.PI*2/3);
-  ctx.beginPath();ctx.moveTo(12,0);ctx.quadraticCurveTo(90,-25,66,66);ctx.stroke();
+  const a=q.age*7+i*2*Math.PI/3;
+  ctx.beginPath();ctx.ellipse(0,0,94,35,0,a,a+1.2);ctx.stroke();
  }
- sprite('magic_pitch',-23,-23,46,46,'#cbeeff');
+ if(wind){
+  const w=145+6*Math.sin(q.age*15);
+  ctx.rotate(.07*Math.sin(q.age*11));
+  ctx.drawImage(wind,-w/2,-114,w,144);
+  for(let i=0;i<10;i++){
+   const phase=(q.age*1.25+i/10)%1,angle=q.age*12+i*2.4;
+   const x=Math.cos(angle)*(22+phase*62),y=-phase*96+Math.sin(angle)*9;
+   ctx.fillStyle=i%2?'#f6ffff':'#56d9ef';ctx.fillRect(x,y,5,3);
+  }
+ }
  ctx.restore();
 }
 
@@ -214,7 +238,7 @@ const playTop=Math.max(...fixtures.map(o=>o.y+o.h));
 const base='assets/jinsang_pixel_assets_v0.2/', icons='assets/jinsang_item_icons_v0.6/';
 const paths={floor_a:'tiles/floor_a.png',floor_b:'tiles/floor_b.png',shelf:'props/shelf.png',fridge:'props/fridge.png',counter:'props/counter.png',player_front:'characters/player_front.png',player_back:'characters/player_back.png',player_left:'characters/player_left.png',player_right:'characters/player_right.png',player_attack_left:'characters/player_attack_left.png',player_attack_right:'characters/player_attack_right.png',shouter_front:'characters/shouter_front.png',shouter_left:'characters/shouter_left.png',shouter_right:'characters/shouter_right.png',drunk_front:'characters/drunk_front.png',coin_front:'characters/coin_front.png',impact:'effects/impact.png'};
 let ready=false;
-async function loadAssets(){let entries=[['bottle','assets/enemy_motion/bottle.png'],...['enemy','drunk','coin'].map(k=>[k+'_motion','assets/enemy_motion/'+k+'_atlas.png']),...Object.entries(paths).map(([k,v])=>[k,base+v]),...[...Object.keys(CONFIG.weapons),...Object.keys(supports),'bb_pellet','sound_wave','first_aid','field_gold','field_xp','field_energy_drink','field_magnet','lego_zone','glue_zone','lego_box'].map(k=>[k,icons+k+'.png'])];
+async function loadAssets(){let entries=[...['blue_wave','chain_lightning','tornado'].map(k=>[k,'assets/effects/'+k+'.png']),['bottle','assets/enemy_motion/bottle.png'],...['enemy','drunk','coin'].map(k=>[k+'_motion','assets/enemy_motion/'+k+'_atlas.png']),...Object.entries(paths).map(([k,v])=>[k,base+v]),...[...Object.keys(CONFIG.weapons),...Object.keys(supports),'bb_pellet','sound_wave','first_aid','field_gold','field_xp','field_energy_drink','field_magnet','lego_zone','glue_zone','lego_box'].map(k=>[k,icons+k+'.png'])];
  const status=$('status');
  const pending=new Set(entries.map(([key])=>key));
  const failed=[];
@@ -716,7 +740,7 @@ for(const [k,lv] of Object.entries(levels)){
   targets=targets.filter(e=>Math.cos(Math.atan2(e.y-p.y,e.x-p.x)-dir)>=Math.cos(halfAngle)-1e-9);
   if(!targets.length)continue;
   effects.push({kind:wave?'sound_wave':'sweep',x:p.x,y:p.y,r:w.range,dir,halfAngle,t:wave?waveDuration:.18});
- }for(const e of targets){hit(e,damage,k);if(combos[k])comboStrike(k,e,damage);if(k==='frying_pan'||k==='aluminum_bat')stun(e,1);if(k==='hammer'&&canDisplaceOrStun(e)){let a=Math.atan2(e.y-p.y,e.x-p.x);move(e,Math.cos(a)*45,Math.sin(a)*45)}}p.swing=.18;}
+ }for(const e of targets){hit(e,damage,k);if(combos[k])comboStrike(k,e);if(k==='frying_pan'||k==='aluminum_bat')stun(e,1);if(k==='hammer'&&canDisplaceOrStun(e)){let a=Math.atan2(e.y-p.y,e.x-p.x);move(e,Math.cos(a)*45,Math.sin(a)*45)}}p.swing=.18;}
  cooldowns[k]=nextAttack;
 }
 updateZones(dt);
@@ -763,7 +787,10 @@ function showChoices(previous=[]){
  el.hidden=false;
  el.innerHTML='<h2>LEVEL UP · Lv.'+level+'</h2><p>장비를 선택하거나 체력을 회복하세요</p>';
  const pool=[...Object.keys(CONFIG.weapons),...Object.keys(supports)].filter(canEquip);
- const options=[];
+ const eligible=Object.keys(combos).filter(canCombine);
+ const alternatives=eligible.filter(k=>!previous.includes(k));
+ const recipes=alternatives.length?alternatives:eligible;
+ const options=recipes.length?[recipes[Math.floor(Math.random()*recipes.length)]]:[];
  const fresh=pool.filter(k=>!previous.includes(k));
  const repeats=pool.filter(k=>previous.includes(k));
  for(const group of [fresh,repeats]){
@@ -773,19 +800,19 @@ function showChoices(previous=[]){
  cards.className='reward-cards';
  el.append(cards);
  for(const k of [...options,'first_aid']){
-  const heal=k==='first_aid',type=heal?'회복':itemType(k);
+  const heal=k==='first_aid',type=heal?'회복':combos[k]?'조합':itemType(k);
   const info=supports[k]||CONFIG.weapons[k],lv=supportLevels[k]||levels[k];
   const b=document.createElement('button');
   b.dataset.type=type;
   b.dataset.key=k;
   const title=heal?'체력 회복':info.name;
-  const upgrade=heal?'최대 체력의 20%':lv?'Lv.'+lv+' → '+(lv+1):'신규 획득';
-  const detail=heal?'HP '+p.hp+' → '+Math.min(CONFIG.maxHp,p.hp+CONFIG.maxHp*.2):info.desc?info.desc(supportValue(k,(lv||0)+1)):'';
-  b.innerHTML='<span class="category" title="'+type+'" aria-label="'+type+'">'+(heal?'+':type[0])+'</span><img alt="" src="'+icons+k+'.png"><strong>'+title+'</strong><span>'+upgrade+'</span><small>'+detail+'</small>';
+  const upgrade=combos[k]?info.parts.map(part=>(supports[part]||CONFIG.weapons[part]).name).join(' + ')+' 소모':heal?'최대 체력의 20%':lv?'Lv.'+lv+' → '+(lv+1):'신규 획득';
+  const detail=combos[k]?info.desc:heal?'HP '+p.hp+' → '+Math.min(CONFIG.maxHp,p.hp+CONFIG.maxHp*.2):info.desc?info.desc(supportValue(k,(lv||0)+1)):'';
+  b.innerHTML='<span class="category" title="'+type+'" aria-label="'+type+'">'+(heal?'+':combos[k]?'조합':type[0])+'</span><img alt="" src="'+icons+k+'.png"><strong>'+title+'</strong><span>'+upgrade+'</span><small>'+detail+'</small>';
   b.onclick=()=>{
    if(!choosing||!b.isConnected)return;
    if(heal)p.hp=Math.min(CONFIG.maxHp,p.hp+CONFIG.maxHp*.2);
-   else if(!equip(k))return;
+   else if(combos[k]?!combine(k):!equip(k))return;
    choosing=false;el.hidden=true;updateLoadout();
   };
   cards.append(b);
@@ -793,7 +820,7 @@ function showChoices(previous=[]){
  const reroll=document.createElement('button');
  reroll.id='reroll';
  const spent=previous.length>0;
- reroll.disabled=spent||pool.length<=options.length;
+ reroll.disabled=spent||![...pool,...eligible].some(k=>!options.includes(k));
  reroll.textContent=spent?'리롤 0/1':reroll.disabled?'교체 후보 없음':'↻ 리롤 1/1';
  reroll.onclick=()=>{
   if(!choosing||reroll.disabled||!reroll.isConnected)return;
@@ -821,7 +848,7 @@ function drawSweep(e){
 function drawWave(e){
  const progress=1-e.t/waveDuration;
  const radius=e.r*(1-.75*(1-progress)**2);
- const wave=asset('sound_wave');
+ const wave=asset(e.blue?'blue_wave':'sound_wave');
  ctx.save();
  ctx.translate(e.x,e.y);
  ctx.rotate(e.dir);
@@ -833,9 +860,10 @@ function drawWave(e){
  ctx.closePath();
  ctx.clip();
  ctx.globalAlpha=Math.min(1,e.t/.16);
- if(wave)ctx.drawImage(wave,radius*.12,-radius*.835,radius*.88,radius*1.67);
+ if(wave&&e.blue)ctx.drawImage(wave,radius*.19,-radius*.69,radius*.92,radius*1.38);
+ else if(wave)ctx.drawImage(wave,radius*.12,-radius*.835,radius*.88,radius*1.67);
  else{
-  ctx.strokeStyle='#ffda36';
+  ctx.strokeStyle=e.blue?'#329cff':'#ffda36';
   ctx.lineWidth=4;
   for(const scale of [.4,.7,1]){
    ctx.beginPath();ctx.arc(0,0,radius*scale,-e.halfAngle,e.halfAngle);ctx.stroke();

@@ -99,3 +99,6 @@ progress::-moz-progress-bar{background:var(--fill)}
 #recipes button{background:#80dfb4;color:#102822;font-weight:700}
 #recipes button:disabled,#craft:disabled{background:#253239;color:#9cb1ad;border-color:#405354;cursor:default}
 @media(max-width:520px){#recipes article{grid-template-columns:34px 1fr auto;gap:6px;padding:6px}#combos{padding:0 8px 10px}#recipes button{padding:9px 5px}#recipes small{display:block}}
+
+.reward-cards [data-type="조합"]{--tag:#ffdb8e;border-color:#d5ad6c;background:#323530}
+.reward-cards [data-type="조합"] .category{width:38px}
