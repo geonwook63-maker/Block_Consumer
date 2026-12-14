@@ -56,7 +56,7 @@ const playTop=Math.max(...fixtures.map(o=>o.y+o.h));
 const base='assets/jinsang_pixel_assets_v0.2/', icons='assets/jinsang_item_icons_v0.6/';
 const paths={floor_a:'tiles/floor_a.png',floor_b:'tiles/floor_b.png',shelf:'props/shelf.png',fridge:'props/fridge.png',counter:'props/counter.png',player_front:'characters/player_front.png',player_back:'characters/player_back.png',player_left:'characters/player_left.png',player_right:'characters/player_right.png',player_attack_left:'characters/player_attack_left.png',player_attack_right:'characters/player_attack_right.png',shouter_front:'characters/shouter_front.png',shouter_left:'characters/shouter_left.png',shouter_right:'characters/shouter_right.png',drunk_front:'characters/drunk_front.png',coin_front:'characters/coin_front.png',impact:'effects/impact.png'};
 let ready=false;
-async function loadAssets(){let entries=[...['enemy','drunk','coin'].map(k=>[k+'_motion','assets/enemy_motion/'+k+'_atlas.png']),...Object.entries(paths).map(([k,v])=>[k,base+v]),...[...Object.keys(CONFIG.weapons),...Object.keys(supports),'bb_pellet','sound_wave','first_aid','field_gold','field_xp','field_energy_drink','field_magnet','lego_zone','glue_zone','lego_box'].map(k=>[k,icons+k+'.png'])];let results=await Promise.all(entries.map(([k,url])=>new Promise(resolve=>{let im=new Image();im.onload=()=>{images.set(k,im);resolve(true)};im.onerror=()=>resolve(false);im.src=url})));ready=true; $('status').hidden=results.every(Boolean); if(!$('status').hidden)$('status').textContent='일부 에셋 로드 실패: 압축을 모두 해제했는지 확인하세요.';}
+async function loadAssets(){let entries=[['bottle','assets/enemy_motion/bottle.png'],...['enemy','drunk','coin'].map(k=>[k+'_motion','assets/enemy_motion/'+k+'_atlas.png']),...Object.entries(paths).map(([k,v])=>[k,base+v]),...[...Object.keys(CONFIG.weapons),...Object.keys(supports),'bb_pellet','sound_wave','first_aid','field_gold','field_xp','field_energy_drink','field_magnet','lego_zone','glue_zone','lego_box'].map(k=>[k,icons+k+'.png'])];let results=await Promise.all(entries.map(([k,url])=>new Promise(resolve=>{let im=new Image();im.onload=()=>{images.set(k,im);resolve(true)};im.onerror=()=>resolve(false);im.src=url})));ready=true; $('status').hidden=results.every(Boolean); if(!$('status').hidden)$('status').textContent='일부 에셋 로드 실패: 압축을 모두 해제했는지 확인하세요.';}
 function xpRequired(currentLevel){
  return currentLevel===1 ? 5 : 4*currentLevel;
 }
@@ -87,7 +87,7 @@ function spawnEnemy(boss=false){
   if(dist({x,y},p)>180)break;
   if(i===29)return false;
  }
-let type=boss?'boss':time>45&&Math.random()<.25?'coin':time>20&&Math.random()<.35?'drunk':'enemy';let hp={enemy:50,drunk:120,coin:70,boss:850}[type];enemies.push({x,y,r:boss?25:15,hp,max:hp,type,speed:{enemy:80,drunk:48,coin:65,boss:65}[type],phase:"move",aim:0});return true}
+let type=boss?'boss':time>45&&Math.random()<.25?'coin':time>20&&Math.random()<.35?'drunk':'enemy';let hp={enemy:50,drunk:120,coin:70,boss:850}[type];enemies.push({x,y,r:boss?25:15,hp,max:hp,type,speed:{enemy:80,drunk:48,coin:65,boss:65}[type],phase:"move",aim:0,nextThrow:boss?time+bossThrow.period:Infinity});return true}
 const dropSizes={xp:16,gold:18,first_aid:30,magnet:30,energy_drink:30};
 function dropLoot(e,rewardOnly=false){
  drops.push({x:e.x,y:e.y,kind:'xp'});
@@ -242,7 +242,7 @@ function hit(e,damage,source){
  const direct=source==='ultimate';
  const fromUltimate=direct||source==='ultimateCollision';
  const crit=meleeWeapons.has(source)&&!e.critImmune&&Math.random()<CONFIG.crit;
- const dealt=damage*(crit?CONFIG.critMultiplier:1);
+ const dealt=damage*(crit?CONFIG.critMultiplier:1)*(e.type==='boss'?.9:1);
  e.hp-=dealt;
  effects.push({x:e.x,y:e.y,t:.35,text:crit?'CRITICAL!':String(Math.round(dealt)),color:crit?'#ffb329':'#fff'});
  if(e.hp>0)return;
@@ -327,13 +327,19 @@ const enemyAttacks={
  boss:{wind:.8,active:.2,recovery:1.5,range:86,arc:150,damage:18},
  coin:{wind:.6,active:.1,recovery:1.5,range:190}
 };
+const bossThrow={period:4,wind:1,active:.2,recovery:2,damage:12,speed:280};
 function updateEnemy(e,dt){
  if(e.dead||e.stun>time)return;
- const spec=enemyAttacks[e.type],d=dist(e,p);
+ const baseAttack=enemyAttacks[e.type],d=dist(e,p);
+ const due=e.type==='boss'&&time+1e-9>=e.nextThrow;
+ // A melee attack already in progress also counts for a close-range turn.
+ if(due&&d<=baseAttack.range)e.nextThrow=time+bossThrow.period;
  const angle=Math.atan2(p.y-e.y,p.x-e.x);
  if(e.phase==='move'){
   e.aim=angle;
-  if(d>spec.range){
+  e.throwing=due&&d>baseAttack.range;
+  if(e.throwing)e.nextThrow=time+bossThrow.period;
+  if(!e.throwing&&d>baseAttack.range){
    const step=e.speed*dt*(time<e.slowUntil ? 1-e.slow : 1);
    move(e,Math.cos(angle)*step,Math.sin(angle)*step);
    return;
@@ -343,6 +349,7 @@ function updateEnemy(e,dt){
   e.struck=false;
   return;
  }
+ const spec=e.throwing?bossThrow:baseAttack;
  e.elapsed+=dt;
  const t=e.elapsed+1e-9;
  if(t<spec.wind)return;
@@ -356,10 +363,14 @@ function updateEnemy(e,dt){
  }
  e.phase='attack';
  if(e.struck)return;
- if(e.type==='coin'){
+ if(e.throwing){
+  shots.push({kind:'bottle',x:e.x,y:e.y,vx:Math.cos(e.aim)*spec.speed,vy:Math.sin(e.aim)*spec.speed,
+   damage:spec.damage,r:9,t:4,age:0});
+  e.struck=true;
+ }else if(e.type==='coin'){
   for(const offset of [-.22,0,.22]){
    const a=e.aim+offset;
-   shots.push({x:e.x,y:e.y,vx:Math.cos(a)*220,vy:Math.sin(a)*220,t:2});
+   shots.push({x:e.x,y:e.y,vx:Math.cos(a)*220,vy:Math.sin(a)*220,t:2,damage:6,r:5,age:0});
   }
   e.struck=true;
  }else if(d<=spec.range&&(!d||Math.cos(angle-e.aim)>=Math.cos(spec.arc*Math.PI/360))){
@@ -401,15 +412,15 @@ function update(dt){
  p.swing=Math.max(0,(p.swing||0)-dt);p.inv-=dt;let dx=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft')),dy=Number(keys.has('s')||keys.has('arrowdown'))-Number(keys.has('w')||keys.has('arrowup'));if(dx||dy){p.dir=Math.abs(dx)>Math.abs(dy)?dx>0?'right':'left':dy>0?'player':'back';let n=Math.hypot(dx,dy);move(p,dx/n*speed*dt,dy/n*speed*dt)}updateSpawns();
 for(const e of enemies)updateEnemy(e,dt);
 for(const s of shots){
- s.x+=s.vx*dt;s.y+=s.vy*dt;s.t-=dt;
+ s.x+=s.vx*dt;s.y+=s.vy*dt;s.t-=dt;s.age+=dt;
  if(blocked(s.x,s.y,3)||s.t<=0){s.t=0;continue}
  if(s.reflected){
-  const target=enemies.find(e=>!e.dead&&dist(s,e)<e.r+5);
-  if(target){hit(target,6);s.t=0}
- }else if(dist(s,p)<p.r+5){
+  const target=enemies.find(e=>!e.dead&&dist(s,e)<e.r+s.r);
+  if(target){hit(target,s.damage);s.t=0}
+ }else if(dist(s,p)<p.r+s.r){
   if(supportLevels.pot_lid&&Math.random()<supportValue('pot_lid')/100){
-   s.reflected=true;s.vx*=-1;s.vy*=-1;s.t=2;
-  }else{hurt(6);s.t=0}
+   s.reflected=true;s.vx*=-1;s.vy*=-1;s.t=s.kind==='bottle'?4:2;
+  }else{hurt(s.damage);s.t=0}
  }
 }
 shots=shots.filter(s=>s.t>0);
@@ -595,7 +606,17 @@ if(p.shield){
  ctx.strokeStyle='#80ebff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(p.x,p.y-16,32,0,Math.PI*2);ctx.stroke();ctx.lineWidth=1;
  ctx.fillStyle='#80ebff';ctx.fillRect(p.x-24,hy-5,48*p.shield/supportValue('dictionary'),3);
 }
-for(const s of shots){ctx.fillStyle=s.reflected?'#89ffdf':'#e9bc4d';ctx.beginPath();ctx.arc(s.x,s.y,5,0,7);ctx.fill()}drawUltimate();for(const e of effects){if(e.kind==='sweep'){drawSweep(e);continue}if(e.kind==='sound_wave'){drawWave(e);continue}ctx.strokeStyle='#fff0a0';ctx.fillStyle=e.color||'#fff';if(e.r){ctx.beginPath();ctx.arc(e.x,e.y,e.r,0,7);ctx.stroke()}else{if(asset('impact')&&e.t>.22)ctx.drawImage(asset('impact'),e.x-24,e.y-40,48,48);ctx.font='bold 15px sans-serif';ctx.fillText(e.text,e.x-15,e.y-28-(.35-e.t)*40)}}if(paused){ctx.fillStyle='#0008';ctx.fillRect(0,0,W,H);ctx.fillStyle='#fff';ctx.font='bold 32px sans-serif';ctx.fillText('일시정지',410,300)}
+for(const s of shots){
+ if(s.kind==='bottle'){
+  ctx.save();
+  ctx.translate(Math.round(s.x),Math.round(s.y));
+  ctx.rotate(s.age*6*Math.PI);
+  if(s.reflected){ctx.shadowColor='#89ffdf';ctx.shadowBlur=6}
+  sprite('bottle',-22,-8,44,16,'#4a974c');
+  ctx.restore();
+  continue;
+ }
+ ctx.fillStyle=s.reflected?'#89ffdf':'#e9bc4d';ctx.beginPath();ctx.arc(s.x,s.y,5,0,7);ctx.fill()}drawUltimate();for(const e of effects){if(e.kind==='sweep'){drawSweep(e);continue}if(e.kind==='sound_wave'){drawWave(e);continue}ctx.strokeStyle='#fff0a0';ctx.fillStyle=e.color||'#fff';if(e.r){ctx.beginPath();ctx.arc(e.x,e.y,e.r,0,7);ctx.stroke()}else{if(asset('impact')&&e.t>.22)ctx.drawImage(asset('impact'),e.x-24,e.y-40,48,48);ctx.font='bold 15px sans-serif';ctx.fillText(e.text,e.x-15,e.y-28-(.35-e.t)*40)}}if(paused){ctx.fillStyle='#0008';ctx.fillRect(0,0,W,H);ctx.fillStyle='#fff';ctx.font='bold 32px sans-serif';ctx.fillText('일시정지',410,300)}
  const charged=p.charge>=100;
  const meter=$('charge');
  if(charged&&!meter.classList.contains('charged'))tone(650,1100,.18,.09);
