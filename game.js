@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id), c=$('game'), ctx=c.getContext('2d');ctx.imageSmoothingEnabled=false;
 const W=c.width,H=c.height, keys=new Set(), images=new Map();
 // Temporary balance values; tune here rather than in combat logic.
-const CONFIG={maxHp:150,duration:180,enemyCount:400,spawnRamp:.65,pickupRadius:20,bossSpawnRate:.3,speed:180,crit:.05,critMultiplier:1.5,collision:.6, weapons:{
+const CONFIG={maxHp:150,duration:180,enemyCount:400,spawnRamp:.65,pickupRadius:20,bossSpawnRate:.3,speed:180,crit:.15,critMultiplier:1.5,collision:.6, weapons:{
  fist:{name:"주먹",range:62,damage:18,period:0.5,damageGrowth:0.11,speedGrowth:0.05},
  bat:{name:"배트",range:95,arc:120,damage:26,period:1,damageGrowth:0.12,speedGrowth:0.03},
  frying_pan:{name:"프라이팬",range:85,arc:80,damage:14,period:1,damageGrowth:0.14,speedGrowth:0},
@@ -195,7 +195,7 @@ function drawLoot(){
  }
 }
 const meleeWeapons=new Set(['fist','bat','frying_pan','hammer','fly_swatter']);
-const ultimate={damage:80,radius:CONFIG.weapons.bat.range*1.5,wind:.1,stop:.08,burst:.2};
+const ultimate={damage:80,knockback:90,radius:CONFIG.weapons.bat.range*1.5,wind:.1,stop:.08,burst:.2};
 let audioBus;
 function tone(hz,end,duration,volume){
  if(!audioBus||audioBus.state!=='running')return;
@@ -228,7 +228,7 @@ function advanceUltimate(dt){
    hit(e,ultimate.damage,'ultimate');
    if(canDisplaceOrStun(e)&&!e.critImmune){
     const a=Math.atan2(e.y-cast.y,e.x-cast.x);
-    move(e,45*Math.cos(a),45*Math.sin(a));
+    move(e,ultimate.knockback*Math.cos(a),ultimate.knockback*Math.sin(a));
    }
   }
   enemies=enemies.filter(e=>!e.dead);
@@ -505,15 +505,12 @@ for(const [k,lv] of Object.entries(levels)){
   if(!nearest)continue;
   targets=[nearest];
   effects.push({x:nearest.x,y:nearest.y,t:.18,r:nearest.r});
- }else if(w.arc){
-  const halfAngle=w.arc*Math.PI/360;
+ }else if(w.arc||k==='megaphone'){
+  const wave=k==='megaphone';
+  const halfAngle=wave?Math.acos(.55)*(.6+.1*(lv-1)):w.arc*Math.PI/360;
   targets=targets.filter(e=>Math.cos(Math.atan2(e.y-p.y,e.x-p.x)-dir)>=Math.cos(halfAngle)-1e-9);
   if(!targets.length)continue;
-  effects.push({kind:'sweep',x:p.x,y:p.y,r:w.range,dir,halfAngle,t:.18});
- }else if(k==='megaphone'){
- const halfAngle=Math.acos(.55)*(.6+.1*(lv-1));
- targets=targets.filter(e=>Math.cos(Math.atan2(e.y-p.y,e.x-p.x)-dir)>Math.cos(halfAngle));
- effects.push({kind:'sound_wave',x:p.x,y:p.y,dir,halfAngle,r:w.range,t:waveDuration});
+  effects.push({kind:wave?'sound_wave':'sweep',x:p.x,y:p.y,r:w.range,dir,halfAngle,t:wave?waveDuration:.18});
  }for(const e of targets){hit(e,damage,k);if(k==='frying_pan')stun(e,1);if(k==='hammer'&&canDisplaceOrStun(e)){let a=Math.atan2(e.y-p.y,e.x-p.x);move(e,Math.cos(a)*45,Math.sin(a)*45)}}p.swing=.18;}
  cooldowns[k]=nextAttack;
 }
@@ -542,11 +539,18 @@ function equip(k){
  if(k==='dictionary')p.shield+=supportValue(k)-supportValue(k,owned[k]-1);
  return true;
 }
+function itemType(k){
+ if(supports[k])return '보조';
+ if(meleeWeapons.has(k))return '근접';
+ if(k==='spinning_top'||k==='drone')return '위성';
+ if(k==='lego'||k==='glue')return '장판';
+ return '원거리';
+}
 function showChoices(previous=[]){
  choosing=true;
  const el=$('choices');
  el.hidden=false;
- el.innerHTML='<h2>LEVEL UP · Lv.'+level+'</h2><p>무기 또는 보조무기를 선택하세요</p>';
+ el.innerHTML='<h2>LEVEL UP · Lv.'+level+'</h2><p>장비를 선택하거나 체력을 회복하세요</p>';
  const pool=[...Object.keys(CONFIG.weapons),...Object.keys(supports)].filter(canEquip);
  const options=[];
  const fresh=pool.filter(k=>!previous.includes(k));
@@ -554,18 +558,26 @@ function showChoices(previous=[]){
  for(const group of [fresh,repeats]){
   while(group.length&&options.length<3)options.push(group.splice(Math.floor(Math.random()*group.length),1)[0]);
  }
- if(!options.length)options.push(null);
- for(const k of options){
+ const cards=document.createElement('div');
+ cards.className='reward-cards';
+ el.append(cards);
+ for(const k of [...options,'first_aid']){
+  const heal=k==='first_aid',type=heal?'회복':itemType(k);
+  const info=supports[k]||CONFIG.weapons[k],lv=supportLevels[k]||levels[k];
   const b=document.createElement('button');
-  if(k){
-   const info=supports[k]||CONFIG.weapons[k],lv=supportLevels[k]||levels[k];
-   b.innerHTML='<span>'+(supports[k]?'보조무기':'무기')+'</span><img alt="" src="'+icons+k+'.png">'+info.name+' · '+(lv?'Lv.'+(lv+1):'신규 획득')+'<span>'+(info.desc?info.desc(supportValue(k,(lv||0)+1)):'')+'</span>';
-  }else b.textContent='계속';
+  b.dataset.type=type;
+  b.dataset.key=k;
+  const title=heal?'체력 회복':info.name;
+  const upgrade=heal?'최대 체력의 20%':lv?'Lv.'+lv+' → '+(lv+1):'신규 획득';
+  const detail=heal?'HP '+p.hp+' → '+Math.min(CONFIG.maxHp,p.hp+CONFIG.maxHp*.2):info.desc?info.desc(supportValue(k,(lv||0)+1)):'';
+  b.innerHTML='<span class="category" title="'+type+'" aria-label="'+type+'">'+(heal?'+':type[0])+'</span><img alt="" src="'+icons+k+'.png"><strong>'+title+'</strong><span>'+upgrade+'</span><small>'+detail+'</small>';
   b.onclick=()=>{
-   if(!choosing||(k&&!equip(k)))return;
+   if(!choosing||!b.isConnected)return;
+   if(heal)p.hp=Math.min(CONFIG.maxHp,p.hp+CONFIG.maxHp*.2);
+   else if(!equip(k))return;
    choosing=false;el.hidden=true;updateLoadout();
   };
-  el.append(b);
+  cards.append(b);
  }
  const reroll=document.createElement('button');
  reroll.id='reroll';
@@ -667,7 +679,17 @@ $('energy').value=p.charge;
  $('experience').max=need;
  $('experience').value=xp;
  $('gold').textContent=gold;
+ updateBossMeter();
  updateLoadout();
+}
+function updateBossMeter(){
+ const boss=bossSpawned&&!clearing&&enemies.find(e=>e.type==='boss'&&!e.dead);
+ $('bossMeter').hidden=!boss;
+ if(!boss)return;
+ const bar=$('bossHp');
+ bar.max=boss.max;
+ bar.value=boss.hp;
+ $('bossPercent').textContent=Math.ceil(boss.hp*100/boss.max)+'%';
 }
 function updateLoadout(){
  for(const [group,owned,items] of [['weapon',levels,CONFIG.weapons],['support',supportLevels,supports]]){

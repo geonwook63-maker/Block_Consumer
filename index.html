@@ -9,6 +9,9 @@
  </section>
  <div class="playfield">
   <canvas id="game" width="960" height="600"></canvas>
+  <div id="bossMeter" hidden>
+   <b>BOSS</b><progress id="bossHp" aria-label="보스 체력"></progress><span id="bossPercent"></span>
+  </div>
   <aside class="loadout" aria-label="획득 무기">
    <div class="loadout-title">무기 <b id="weaponCount"></b></div>
    <ol id="weaponIcon" aria-label="일반 무기"></ol>
