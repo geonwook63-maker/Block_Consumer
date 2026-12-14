@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id), c=$('game'), ctx=c.getContext('2d');ctx.imageSmoothingEnabled=false;
 const W=c.width,H=c.height, keys=new Set(), images=new Map();
 // Temporary balance values; tune here rather than in combat logic.
-const CONFIG={maxHp:150,duration:180,enemyCount:400,spawnRamp:.65,pickupRadius:20,bossSpawnRate:.3,speed:180,crit:.15,critMultiplier:1.5,collision:.6, weapons:{
+const CONFIG={maxHp:150,duration:180,enemyCount:400,spawnRamp:.65,pickupRadius:20,bossSpawnRate:.3,speed:180,crit:.15,critMultiplier:1.5,ultimateCollisionRatio:.6, weapons:{
  fist:{name:"주먹",range:62,damage:18,period:0.5,damageGrowth:0.11,speedGrowth:0.05},
  bat:{name:"배트",range:95,arc:120,damage:26,period:1,damageGrowth:0.12,speedGrowth:0.03},
  frying_pan:{name:"프라이팬",range:85,arc:80,damage:14,period:1,damageGrowth:0.14,speedGrowth:0},
@@ -87,12 +87,14 @@ function spawnEnemy(boss=false){
   if(dist({x,y},p)>180)break;
   if(i===29)return false;
  }
-let type=boss?'boss':time>45&&Math.random()<.25?'coin':time>20&&Math.random()<.35?'drunk':'enemy';let hp={enemy:50,drunk:120,coin:70,boss:1000}[type];enemies.push({x,y,r:boss?25:15,hp,max:hp,type,speed:{enemy:80,drunk:48,coin:65,boss:65}[type],phase:"move",aim:0,nextThrow:boss?time+bossThrow.period:Infinity,normalThrows:0});return true}
+let type=boss?'boss':time>45&&Math.random()<.25?'coin':time>20&&Math.random()<.35?'drunk':'enemy';let hp={enemy:50,drunk:120,coin:70,boss:1000}[type];enemies.push({x,y,r:boss?25:15,hp,max:hp,type,bossReinforcement:bossSpawned&&!boss,speed:{enemy:80,drunk:48,coin:65,boss:65}[type],phase:"move",aim:0,nextThrow:boss?time+bossThrow.period:Infinity,normalThrows:0});return true}
 const dropSizes={xp:16,gold:18,first_aid:30,magnet:30,energy_drink:30};
 function dropLoot(e,rewardOnly=false){
- drops.push({x:e.x,y:e.y,kind:'xp'});
- const offset=e.x>W-42?-22:22;
- if(Math.random()<.30)drops.push({x:e.x+offset,y:e.y,kind:'gold'});
+ if(!e.bossReinforcement){
+  drops.push({x:e.x,y:e.y,kind:'xp'});
+  const offset=e.x>W-42?-22:22;
+  if(Math.random()<.30)drops.push({x:e.x+offset,y:e.y,kind:'gold'});
+ }
  if(rewardOnly)return;
  const roll=Math.random();
  const kind=roll<.05?'first_aid':roll<.06?'magnet':roll<.07?'energy_drink':null;
@@ -237,6 +239,10 @@ function advanceUltimate(dt){
  if(cast.age>=ultimate.wind+ultimate.stop+ultimate.burst)p.cast=null;
  return false;
 }
+const shopLevels={collision_damage:0};
+function criticalCollisionDamage(enemy){
+ return enemy.max*.5*(1+.1*shopLevels.collision_damage);
+}
 function hit(e,damage,source){
  if(e.dead)return;
  const direct=source==='ultimate';
@@ -253,7 +259,8 @@ function hit(e,damage,source){
  if(crit||(direct&&!e.critImmune)){
   const a=Math.atan2(e.y-p.y,e.x-p.x);
   flying.push({...e,vx:Math.cos(a)*540,vy:Math.sin(a)*540,t:direct?.5:.65,
-   damage:damage*CONFIG.collision,source:direct?'ultimateCollision':'collision',seen:new Set()});
+   damage:direct?damage*CONFIG.ultimateCollisionRatio:criticalCollisionDamage(e),
+   source:direct?'ultimateCollision':'collision',seen:new Set()});
  }
 }
 function drawUltimate(){
