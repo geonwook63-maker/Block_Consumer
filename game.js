@@ -289,6 +289,51 @@ function dronePositions(count){
 }
 function actorSize(type){return type==='boss'?96:64}
 function move(a,dx,dy){let x=clamp(a.x+dx,a.r,W-a.r),y=clamp(a.y+dy,playTop+actorSize(a.type)-a.r,H-a.r);if(!blocked(x,a.y,a.r))a.x=x;if(!blocked(a.x,y,a.r))a.y=y}
+// Separate live enemies without changing combat hitboxes.
+function separateCrowd(dt){
+ const gap=28, stride=Math.ceil(W/gap)+2;
+ const cells=new Map(),strength=1-Math.pow(.8,dt*60);
+ for(const e of enemies){
+  if(e.dead||e.type==='boss')continue;
+  const cell=Math.floor(e.y/gap)*stride+Math.floor(e.x/gap);
+  const mobile=e.phase==='move'&&!(e.stun>time);
+  for(let row=-1;row<=1;row++)for(let col=-1;col<=1;col++){
+   const nearby=cells.get(cell+row*stride+col);
+   if(!nearby)continue;
+   for(const other of nearby){
+    const free=other.phase==='move'&&!(other.stun>time);
+    if(!mobile&&!free)continue;
+    const dx=e.x-other.x,dy=e.y-other.y,d=Math.hypot(dx,dy);
+    if(d>=gap)continue;
+    const push=(gap-d)*strength*(mobile && free ? 0.5 : 1);
+    const x=d?dx/d*push:push,y=d?dy/d*push:0;
+    if(mobile)move(e,x,y);
+    if(free)move(other,-x,-y);
+   }
+  }
+  if(!cells.has(cell))cells.set(cell,[]);
+  cells.get(cell).push(e);
+ }
+}
+function separateBoss(){
+ const boss=enemies.find(e=>e.type==='boss'&&!e.dead);
+ if(!boss)return;
+ // Use sprite body bounds anchored at the feet. Only move the smaller actor.
+ const size=actorSize(boss.type),bottom=boss.y+boss.r;
+ for(const e of enemies){
+  if(e.dead||e===boss)continue;
+  const h=actorSize(e.type),gap=(size+h)/2;
+  const left=boss.x-gap,right=boss.x+gap,above=bottom-size-e.r,below=bottom+h-e.r;
+  if(e.x<=left||e.x>=right||e.y<=above||e.y>=below)continue;
+  // At a wall choose the closest exit still inside the playable area.
+  let x=e.x,y=e.y,best=Infinity;
+  if(left>=e.r){x=left;best=e.x-left}
+  if(right<=W-e.r&&right-e.x<best){x=right;best=right-e.x}
+  if(above>=playTop+h-e.r&&e.y-above<best){x=e.x;y=above;best=e.y-above}
+  if(below<=H-e.r&&below-e.y<best){x=e.x;y=below}
+  e.x=x;e.y=y;
+ }
+}
 function normalEnemyType(seconds,roll=Math.random()){
  if(seconds<20)return 'enemy';
  if(seconds<60)return roll<.60?'enemy':roll<.90?'drunk':'coin';
@@ -453,6 +498,7 @@ function advanceUltimate(dt){
    }
   }
   enemies=enemies.filter(e=>!e.dead);
+  separateBoss();
  }
  if(cast.age<ultimate.wind+ultimate.stop)return true;
  if(cast.age>=ultimate.wind+ultimate.stop+ultimate.burst)p.cast=null;
@@ -675,6 +721,8 @@ function update(dt){
  const speed=CONFIG.speed*(1+supportValue('sneakers')/100);
  p.swing=Math.max(0,(p.swing||0)-dt);p.inv-=dt;let dx=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft')),dy=Number(keys.has('s')||keys.has('arrowdown'))-Number(keys.has('w')||keys.has('arrowup'));if(dx||dy){p.dir=Math.abs(dx)>Math.abs(dy)?dx>0?'right':'left':dy>0?'player':'back';let n=Math.hypot(dx,dy);move(p,dx/n*speed*dt,dy/n*speed*dt)}updateSpawns();
 for(const e of enemies)updateEnemy(e,dt);
+separateCrowd(dt);
+separateBoss();
 for(const s of shots){
  s.x+=s.vx*dt;s.y+=s.vy*dt;s.t-=dt;s.age+=dt;
  if(blocked(s.x,s.y,3)||s.t<=0){s.t=0;continue}
@@ -765,6 +813,7 @@ for(const q of projectiles){q.t-=dt;q.age+=dt;
  if(q.kind==='slime_ball')zones.push({kind:'glue',x:e.x,y:e.y,r:40,t:2,lifetime:2,slow:.5,flight:0,tick:0,damage:0});
  if(q.kind==='baseball')stun(e,.5);q.seen.add(e);q.left--;if(q.left>0){q.target=enemies.filter(e=>!e.dead&&!q.seen.has(e)&&dist(q,e)<180).sort((a,b)=>dist(a,q)-dist(b,q))[0];if(!q.target)q.t=0;}else q.t=0;}else{q.x+=(q.target.x-q.x)/d*step;q.y+=(q.target.y-q.y)/d*step;}}
 projectiles=projectiles.filter(q=>q.t>0);
+if(bossSpawned)separateBoss();
 for(const f of flying){let n=Math.max(1,Math.ceil(Math.hypot(f.vx,f.vy)*dt/8));for(let i=0;i<n;i++){f.x+=f.vx*dt/n;f.y+=f.vy*dt/n;if(blocked(f.x,f.y,10)||f.x<0||f.x>W||f.y<0||f.y>H){f.t=0;break}for(const e of enemies)if(!e.dead&&!f.seen.has(e)&&dist(f,e)<f.r+e.r){f.seen.add(e);hit(e,f.damage,f.source);if(f.source==='ultimateCollision')tone(135,55,.07,.04)}}f.t-=dt}flying=flying.filter(f=>f.t>0);enemies=enemies.filter(e=>!e.dead);collectLoot(dt);if(!clearing)checkLevelUp();effects.forEach(e=>e.t-=dt);effects=effects.filter(e=>e.t>0);if(p.hp<=0)finish('게임 오버 · '+kills+'명 제압');}
 function canEquip(k){
  if(combos[k]||consumed.has(k))return false;
