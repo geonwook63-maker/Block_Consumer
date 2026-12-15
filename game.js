@@ -289,6 +289,11 @@ function dronePositions(count){
 }
 function actorSize(type){return type==='boss'?96:64}
 function move(a,dx,dy){let x=clamp(a.x+dx,a.r,W-a.r),y=clamp(a.y+dy,playTop+actorSize(a.type)-a.r,H-a.r);if(!blocked(x,a.y,a.r))a.x=x;if(!blocked(a.x,y,a.r))a.y=y}
+function normalEnemyType(seconds,roll=Math.random()){
+ if(seconds<20)return 'enemy';
+ if(seconds<60)return roll<.60?'enemy':roll<.90?'drunk':'coin';
+ return roll<.45?'enemy':roll<.75?'drunk':'coin';
+}
 function spawnEnemy(boss=false,variant){
  const inset=boss?25:22, minY=playTop+actorSize(boss?'boss':'enemy')-(boss?25:15);
  let x,y;
@@ -299,7 +304,8 @@ function spawnEnemy(boss=false,variant){
   if(dist({x,y},p)>180)break;
   if(i===29)return false;
  }
-let type=variant||(boss?'boss':time>45&&Math.random()<.25?'coin':time>20&&Math.random()<.35?'drunk':'enemy');let hp={enemy:50,drunk:120,coin:70,boss:1000}[type];enemies.push({x,y,r:boss?25:15,hp,max:hp,type,bossReinforcement:bossSpawned&&!boss,speed:{enemy:80,drunk:48,coin:65,boss:65}[type],phase:"move",aim:0,nextThrow:boss?time+bossThrow.period:Infinity,normalThrows:0});return true}
+ const type=variant||(boss?'boss':normalEnemyType(time));
+ let hp={enemy:50,drunk:120,coin:70,boss:1000}[type];enemies.push({x,y,r:boss?25:15,hp,max:hp,type,bossReinforcement:bossSpawned&&!boss,speed:{enemy:80,drunk:48,coin:65,boss:65}[type],phase:"move",aim:0,nextThrow:boss?time+bossThrow.period:Infinity,normalThrows:0});return true}
 const dropSizes={xp:16,gold:18,first_aid:30,magnet:30,energy_drink:30};
 function dropLoot(e,rewardOnly=false){
  if(lab)return;
