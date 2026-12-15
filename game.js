@@ -52,26 +52,15 @@ function showCombos(){
  list.replaceChildren();
  for(const [key,w] of Object.entries(combos)){
   const row=document.createElement('article');
-  const built=!!levels[key],available=canCombine(key);
   const pair=w.parts.map(k=>{
-   const lv=equippedLevel(k);
-   return '<span class="'+(lv===5?'complete':'')+'"><img src="'+icons+k+'.png" alt="">'+(supports[k]||CONFIG.weapons[k]).name+' '+(built?'':lv?'Lv.'+lv:'미보유')+'</span>';
+   return '<span><img src="'+icons+k+'.png" alt="">'+(supports[k]||CONFIG.weapons[k]).name+' Lv.5</span>';
   });
-  row.className=available?'available':'';
   row.innerHTML='<img alt="" src="'+icons+key+'.png"><div><strong>'+w.name+'</strong> <small>'+(key==='magic_pitch'?'초당 ':'')+w.damage+' 피해 · '+w.period+'초</small><div class="pair">'+pair.join(' + ')+'</div><div>'+w.desc+'</div></div>';
-  const b=document.createElement('button');
-  b.disabled=!available;
-  b.textContent=built?'장착됨':available?'조합':'미충족';
-  b.onclick=()=>{
-   if(!dialog.open||!combine(key))return;
-   showCombos();
-   $('comboStatus').textContent=w.name+' 장착 완료 · '+(supports[w.parts[1]]?'보조':'일반')+' 슬롯 1칸 반환';
-  };
-  row.append(b);list.append(row);
+  list.append(row);
  }
  if(!dialog.open){
   keys.clear();
-  $('comboStatus').textContent='';
+  dialog.scrollTop=0;
   dialog.showModal();
  }
 }
@@ -615,7 +604,7 @@ function updateBossThrows(e,angle){
  const now=time+1e-9;
  const {period,wind,active,recovery,gap}=bossThrow;
  if(!e.throwAttack&&now>=e.nextThrow-wind){
-  const burst=e.hp<e.max/2&&e.normalThrows===2;
+  const burst=e.normalThrows===2;
   e.throwAttack={burst,aim:angle,index:0,fire:e.nextThrow};
  }
  const attack=e.throwAttack;
@@ -629,7 +618,7 @@ function updateBossThrows(e,angle){
    attack.fire+=gap;
   }else{
    attack.done=true;
-   e.normalThrows=!attack.burst&&e.hp<e.max/2?e.normalThrows+1:0;
+   e.normalThrows=attack.burst?0:e.normalThrows+1;
    e.nextThrow=attack.last+period;
   }
  }
@@ -997,11 +986,7 @@ function updateLoadout(){
  if(lab)return;
  const button=$('craft');
  button.disabled=choosing||!ready||(ended&&!clearing);
- const count=Object.keys(combos).filter(canCombine).length;
- if(button.dataset.count!==String(count)){
-  button.dataset.count=count;
-  button.textContent=count?'조합 가능 '+count+' · C':'무기 조합 · C';
- }
+
  for(const [group,owned,items] of [['weapon',levels,CONFIG.weapons],['support',supportLevels,supports]]){
   const list=$(group+'Icon'),signature=JSON.stringify(owned);
   if(list.dataset.signature===signature)continue;
