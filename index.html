@@ -1,4 +1,4 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>진상퇴치반 | STAGE 01</title><link rel="stylesheet" href="style.css?v=0850b"></head><body><main><header><div><small>BLOCK CONSUMER / STAGE 01 / CONVENIENCE STORE</small><h1>진상퇴치반 <span>01. 편의점</span></h1></div><div><button id="craft" disabled>조합 무기 안내 · C</button> <button id="restart">다시 시작</button></div></header>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>진상퇴치반 | STAGE 01</title><link rel="stylesheet" href="style.css?v=0900"></head><body><main><header><div><small id="stageLabel">BLOCK CONSUMER / STAGE 01 / CONVENIENCE STORE</small><h1>진상퇴치반 <span id="stageName">01. 편의점</span></h1></div><div><button id="craft" disabled>조합 무기 안내 · C</button> <button id="restart">다시 시작</button></div></header>
 <div class="arena">
  <section class="hud" aria-label="전투 현황">
   <div class="meter"><img src="assets/hud/energy.png" alt=""><div><b>일망타진</b><span id="charge">0%</span><progress id="energy" aria-label="필살기" value="0" max="100"></progress></div></div>
@@ -18,7 +18,7 @@
    <div class="loadout-title auxiliary">보조 <b id="supportCount"></b></div>
    <ol id="supportIcon" aria-label="보조무기"></ol>
   </aside>
- </div><div id="choices" hidden></div><div id="overlay" hidden><h2 id="result"></h2><button id="again">재시작</button></div></div>
+ </div><div id="choices" hidden></div><div id="overlay" hidden><h2 id="result"></h2><button id="nextStage" hidden>02. 카페로 이동 · 체력 전부 회복 →</button> <button id="again">재시작</button></div></div>
 
 <footer><span>WASD / 방향키 이동 · SPACE 일망타진 · P 일시정지</span></footer><p id="status">기존 에셋 불러오는 중…</p></main>
 <dialog id="combos" aria-labelledby="craftTitle">
@@ -40,4 +40,4 @@ window.addEventListener('error',function(event){
  status.hidden=false;
 },true);
 </script>
-<script src="game.js?v=0850b"></script></body></html>
+<script src="game.js?v=0900"></script></body></html>

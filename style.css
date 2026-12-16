@@ -99,3 +99,5 @@ progress::-moz-progress-bar{background:var(--fill)}
 
 .reward-cards [data-type="조합"]{--tag:#ffdb8e;border-color:#d5ad6c;background:#323530}
 .reward-cards [data-type="조합"] .category{width:38px}
+
+#nextStage{background:#96e5bf;color:#132d29;border:1px solid #d5ffe7;font-weight:750;margin:6px 8px 6px 0}#nextStage:hover{background:#c4f7db}
