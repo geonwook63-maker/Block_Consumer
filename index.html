@@ -1,4 +1,12 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>진상퇴치반 | STAGE 01</title><link rel="stylesheet" href="style.css?v=0913"></head><body><main><header><div><small id="stageLabel">BLOCK CONSUMER / STAGE 01 / CONVENIENCE STORE</small><h1>진상퇴치반 <span id="stageName">01. 편의점</span></h1></div><div><button id="craft" disabled>조합 무기 안내 · C</button> <button id="restart">다시 시작</button></div></header>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>진상퇴치반</title><link rel="stylesheet" href="style.css?v=092-final"></head><body class="opening">
+<section id="intro" aria-label="진상퇴치반 시작 화면">
+ <div id="cover">
+  <div class="game-logo"><small>BLOCK CONSUMER</small><h1>진상<span>퇴치반</span></h1></div>
+  <button id="startGame">게임 시작</button>
+  <span class="build">v0.9.2</span>
+ </div>
+</section>
+<main hidden><header><div><small id="stageLabel">BLOCK CONSUMER / STAGE 01 / CONVENIENCE STORE</small><h1>진상퇴치반 <span id="stageName">01. 편의점</span></h1></div><div><button id="craft" disabled>조합 무기 안내 · C</button> <button id="restart">다시 시작</button></div></header>
 <div class="arena">
  <section class="hud" aria-label="전투 현황">
   <div class="meter"><img src="assets/hud/energy.png" alt=""><div><b>일망타진</b><span id="charge">0%</span><progress id="energy" aria-label="필살기" value="0" max="100"></progress></div></div>
@@ -9,6 +17,7 @@
  </section>
  <div class="playfield">
   <canvas id="game" width="960" height="600"></canvas>
+  <div id="countdown" role="status" hidden></div>
   <div id="bossMeter" hidden>
    <b>BOSS</b><progress id="bossHp" aria-label="보스 체력"></progress><span id="bossPercent"></span>
   </div>
@@ -20,7 +29,7 @@
   </aside>
  </div><div id="choices" hidden></div><div id="overlay" hidden><h2 id="result"></h2><button id="nextStage" hidden>02. 카페로 이동 · 체력 전부 회복 →</button> <button id="again">재시작</button></div></div>
 
-<footer><span>WASD / 방향키 이동 · SPACE 일망타진 · P 일시정지</span></footer><p id="status">기존 에셋 불러오는 중…</p></main>
+<footer><span>WASD / 방향키 이동 · SPACE 일망타진 · P 일시정지</span></footer></main><p id="status" role="status">에셋 불러오는 중…</p>
 <dialog id="combos" aria-labelledby="craftTitle">
  <header><h2 id="craftTitle">조합 무기 안내</h2><form method="dialog"><button>닫기 · Esc</button></form></header>
  <p>두 재료가 모두 Lv.5이면 다음 레벨업 때 조합 무기가 한 칸에 등장합니다. 그 카드를 선택하면 조합됩니다.</p>
@@ -40,4 +49,4 @@ window.addEventListener('error',function(event){
  status.hidden=false;
 },true);
 </script>
-<script src="game.js?v=0913"></script></body></html>
+<script src="game.js?v=092-final"></script></body></html>

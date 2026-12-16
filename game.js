@@ -457,11 +457,40 @@ async function loadAssets(){let entries=[...cafeFiles.map(k=>['cafe_'+k,'assets/
  report();
 }
 function xpRequired(currentLevel){
- return currentLevel===1 ? 5 : 4*currentLevel;
+ // +6 per level up to Lv.10, then +3 for the rest of the run.
+ const steps=currentLevel-1;
+ return 5+6*Math.min(steps,9)+3*Math.max(0,steps-9);
 }
 let drops=[],xp=0,level=1,gold=0,need=xpRequired(level),choosing=false,levels={},p,enemies,flying,effects,shots,time,spawned,clearing,attack,kills,paused,ended,weapon,last,bossSpawned;
-let loadoutDirty=true;
-function reset(){loadoutDirty=true;selectStage(1);consumed.clear();if($('combos')?.open)$('combos').close();drops=[];xp=0;level=1;gold=0;need=xpRequired(level);choosing=false;levels=lab?lab.loadout():{fist:1};supportLevels={};cooldowns={};projectiles=[];zones=[];$('choices').hidden=true;p={x:480,y:470,r:16,hp:CONFIG.maxHp,shield:0,shieldTimer:0,charge:0,inv:0,dir:'player'};enemies=[];flying=[];effects=[];shots=[];time=0;spawned=0;clearing=false;attack=0;kills=0;paused=false;ended=false;weapon='fist';bossSpawned=false;keys.clear();$('overlay').hidden=true}reset();$('restart').onclick=$('again').onclick=reset;
+let loadoutDirty=true,opening=!lab,countdown=0;
+function showTitle(visible){
+ opening=visible;
+ document.body.classList.toggle('opening',visible);
+ document.title=visible?'진상퇴치반':'진상퇴치반 | STAGE 01';
+ document.querySelector('main').hidden=visible;
+ $('intro').hidden=!visible;
+ countdown=0;
+ $('countdown').hidden=true;
+}
+function chooseStarter(){
+ if(!opening)return;
+ keys.clear();
+ paused=false;
+ showTitle(false);
+ resetClock();
+ showChoices([],true);
+ draw();
+}
+function startCountdown(){
+ keys.clear();
+ paused=false;
+ countdown=3000;
+ $('countdown').textContent='3';
+ $('countdown').hidden=false;
+ resetClock();
+}
+if(!lab)$('startGame').onclick=chooseStarter;
+function reset(){loadoutDirty=true;selectStage(1);consumed.clear();if($('combos')?.open)$('combos').close();drops=[];xp=0;level=1;gold=0;need=xpRequired(level);choosing=false;levels=lab?lab.loadout():{};supportLevels={};cooldowns={};projectiles=[];zones=[];$('choices').hidden=true;p={x:480,y:470,r:16,hp:CONFIG.maxHp,shield:0,shieldTimer:0,charge:0,inv:0,dir:'player'};enemies=[];flying=[];effects=[];shots=[];time=0;spawned=0;clearing=false;attack=0;kills=0;paused=false;ended=false;weapon='fist';bossSpawned=false;keys.clear();$('overlay').hidden=true;if(!lab)showTitle(true)}reset();$('restart').onclick=$('again').onclick=reset;
 if(!lab)$('nextStage').onclick=enterCafe;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 function blocked(x,y,r){return y-r<playTop}
@@ -584,7 +613,7 @@ function collectLoot(dt){
   }
   d.dead=true;
   switch(d.kind){
-   case 'xp': xp++;break;
+   case 'xp': xp+=stage===2?2:1;break;
    case 'gold': gold++;break;
    case 'first_aid': p.hp=Math.min(CONFIG.maxHp,p.hp+CONFIG.maxHp*.2);break;
    case 'energy_drink': p.charge=Math.min(100,p.charge+10);break;
@@ -1064,39 +1093,43 @@ function itemType(k){
  if(k==='lego'||k==='glue')return '장판';
  return '원거리';
 }
-function showChoices(previous=[]){
+function showChoices(previous=[],starter=false){
  choosing=true;
  const el=$('choices');
  el.hidden=false;
- el.innerHTML='<h2>LEVEL UP · Lv.'+level+'</h2><p>장비를 선택하거나 체력을 회복하세요</p>';
- const pool=[...Object.keys(CONFIG.weapons),...Object.keys(supports)].filter(canEquip);
- const eligible=Object.keys(combos).filter(canCombine);
+ el.innerHTML=starter?'<h2>시작 무기 선택</h2><p>무기 하나를 선택하면 3초 후 전투가 시작됩니다.</p>':'<h2>LEVEL UP · Lv.'+level+'</h2><p>장비를 선택하거나 체력을 회복하세요</p>';
+ const pool=starter
+  ?Object.keys(CONFIG.weapons).filter(k=>!combos[k]&&['근접','원거리'].includes(itemType(k)))
+  :[...Object.keys(CONFIG.weapons),...Object.keys(supports)].filter(canEquip);
+ const eligible=starter?[]:Object.keys(combos).filter(canCombine);
  const alternatives=eligible.filter(k=>!previous.includes(k));
  const recipes=alternatives.length?alternatives:eligible;
  const options=recipes.length?[recipes[Math.floor(Math.random()*recipes.length)]]:[];
  const fresh=pool.filter(k=>!previous.includes(k));
  const repeats=pool.filter(k=>previous.includes(k));
  for(const group of [fresh,repeats]){
-  while(group.length&&options.length<3)options.push(group.splice(Math.floor(Math.random()*group.length),1)[0]);
+  while(group.length&&options.length<(starter?4:3))options.push(group.splice(Math.floor(Math.random()*group.length),1)[0]);
  }
  const cards=document.createElement('div');
  cards.className='reward-cards';
  el.append(cards);
- for(const k of [...options,'first_aid']){
+ for(const k of starter?options:[...options,'first_aid']){
   const heal=k==='first_aid',type=heal?'회복':combos[k]?'조합':itemType(k);
   const info=supports[k]||CONFIG.weapons[k],lv=supportLevels[k]||levels[k];
   const b=document.createElement('button');
   b.dataset.type=type;
   b.dataset.key=k;
   const title=heal?'체력 회복':info.name;
-  const upgrade=combos[k]?info.parts.map(part=>(supports[part]||CONFIG.weapons[part]).name).join(' + ')+' 소모':heal?'최대 체력의 20%':lv?'Lv.'+lv+' → '+(lv+1):'신규 획득';
-  const detail=combos[k]?info.desc:heal?'HP '+p.hp+' → '+Math.min(CONFIG.maxHp,p.hp+CONFIG.maxHp*.2):info.desc?info.desc(supportValue(k,(lv||0)+1)):'';
+  const upgrade=starter?'Lv.1':combos[k]?info.parts.map(part=>(supports[part]||CONFIG.weapons[part]).name).join(' + ')+' 소모':heal?'최대 체력의 20%':lv?'Lv.'+lv+' → '+(lv+1):'신규 획득';
+  const detail=starter?'공격력 '+info.damage+' / '+info.period+'초':combos[k]?info.desc:heal?'HP '+p.hp+' → '+Math.min(CONFIG.maxHp,p.hp+CONFIG.maxHp*.2):info.desc?info.desc(supportValue(k,(lv||0)+1)):'';
   b.innerHTML='<span class="category" title="'+type+'" aria-label="'+type+'">'+(heal?'+':combos[k]?'조합':type[0])+'</span><img alt="" src="'+icons+k+'.png"><strong>'+title+'</strong><span>'+upgrade+'</span><small>'+detail+'</small>';
   b.onclick=()=>{
    if(!choosing||!b.isConnected)return;
    if(heal)p.hp=Math.min(CONFIG.maxHp,p.hp+CONFIG.maxHp*.2);
    else if(combos[k]?!combine(k):!equip(k))return;
-   choosing=false;el.hidden=true;updateLoadout();
+   choosing=false;el.hidden=true;
+   if(starter)startCountdown();
+   updateLoadout();
   };
   cards.append(b);
  }
@@ -1108,9 +1141,10 @@ function showChoices(previous=[]){
  reroll.onclick=()=>{
   if(!choosing||reroll.disabled||!reroll.isConnected)return;
   reroll.disabled=true;
-  showChoices(options);
+  showChoices(options,starter);
  };
  el.append(reroll);
+ if(starter)cards.firstElementChild.focus({preventScroll:true});
 }
 function sprite(id,x,y,w,h,color,target=ctx){
  const im=asset(id);
@@ -1283,7 +1317,7 @@ function updateBossMeter(){
 function updateLoadout(force=true){
  if(lab)return;
  const button=$('craft');
- const disabled=choosing||!ready||(ended&&!clearing);
+ const disabled=choosing||countdown>0||!ready||(ended&&!clearing);
  if(button.disabled!==disabled)button.disabled=disabled;
  if(!force&&!loadoutDirty)return;
  loadoutDirty=false;
@@ -1308,6 +1342,7 @@ function enableSound(){
 addEventListener('pointerdown',enableSound);
 if(!lab)$('craft').onclick=showCombos;
 addEventListener('keydown',e=>{
+ if(opening){if(e.repeat)e.preventDefault();return}
  if(e.code==='F2'){
   e.preventDefault();
   if(!e.repeat)toggleFrameStats();
@@ -1316,12 +1351,13 @@ addEventListener('keydown',e=>{
  const k=inputKey(e);
  if(!e.repeat&&!movementKeys[e.code]&&!k.startsWith('arrow'))enableSound();
  if(lab&&lab.shortcut(e))return;
- if(!lab&&e.code==='KeyC'){
+ if(!lab&&!countdown&&e.code==='KeyC'){
   if(!e.repeat)$('combos').open?$('combos').close():showCombos();
   return;
  }
  if($('combos').open)return;
- if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault();keys.add(k);if(e.repeat||ended||choosing||clearing||!ready)return;if(k==='p')paused=!paused;if(k===' '&&!paused)startUltimate()});addEventListener('keyup',e=>keys.delete(inputKey(e)));addEventListener('blur',()=>{resetClock();keys.clear();if(!ended&&!clearing)paused=true});
+ if(choosing)return;
+ if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault();keys.add(k);if(e.repeat||ended||choosing||clearing||!ready)return;if(k==='p')paused=!paused;if(k===' '&&!paused&&!countdown)startUltimate()});addEventListener('keyup',e=>keys.delete(inputKey(e)));addEventListener('blur',()=>{resetClock();keys.clear();if(!ended&&!clearing)paused=true});
 const movementKeys={KeyW:'w',KeyA:'a',KeyS:'s',KeyD:'d'};
 function inputKey(e){return movementKeys[e.code]||e.key.toLowerCase()}
 
@@ -1336,7 +1372,7 @@ function toggleFrameStats(){
  sampleStart=frames=peakGap=peakWork=0;
  stats.textContent='FPS 측정 중…';
 }
-function playing(){return ready&&!paused&&!ended&&!choosing&&!document.hidden&&!$('combos').open}
+function playing(){return !opening&&!countdown&&ready&&!paused&&!ended&&!choosing&&!document.hidden&&!$('combos').open}
 function sampleFrame(now,gap,work){
  if(!sampleStart)sampleStart=now;
  frames++;
@@ -1356,6 +1392,11 @@ let wasPlaying=false;
 function runFrame(now,backup){
  const gap=last?Math.max(0,now-last):0;
  last=now;
+ if(countdown&&ready&&!paused&&!document.hidden&&!$('combos').open){
+  countdown=Math.max(0,countdown-gap);
+  if(countdown)setText('countdown',Math.ceil(countdown/1000));
+  else $('countdown').hidden=true;
+ }
  const active=playing();
  if(active&&wasPlaying){
   // Discard long freezes rather than replaying stale movement and attacks.
@@ -1378,6 +1419,7 @@ function runFrame(now,backup){
  if(!stats.hidden)sampleFrame(now,gap,done-now);
 }
 function loop(){
+ if(opening){requestAnimationFrame(loop);return}
  const now=performance.now();
  const signalGap=now-lastSignal;
  if(lastSignal&&wasPlaying&&playing()&&signalGap>=80&&(!worst||signalGap>worst.gap)){
