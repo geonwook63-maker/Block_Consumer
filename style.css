@@ -101,3 +101,10 @@ progress::-moz-progress-bar{background:var(--fill)}
 .reward-cards [data-type="조합"] .category{width:38px}
 
 #nextStage{background:#96e5bf;color:#132d29;border:1px solid #d5ffe7;font-weight:750;margin:6px 8px 6px 0}#nextStage:hover{background:#c4f7db}
+
+/* Static floor below the moving sprites. Let the browser interpolate fractional CSS scaling. */
+.playfield .scenery{position:absolute;inset:0;pointer-events:none}
+.playfield #game{position:relative;background:transparent;image-rendering:auto}
+.frame-stats{position:absolute;left:8px;bottom:60px;pointer-events:none;padding:5px 8px;background:#10232bea;color:#ccffe9;font:12px monospace;border-radius:4px}
+
+.frame-stats{white-space:pre-line;line-height:1.55;max-width:calc(100% - 16px)}
