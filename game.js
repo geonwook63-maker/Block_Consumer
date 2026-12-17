@@ -70,7 +70,7 @@ function comboStrike(k,target){
   effects.push({kind:'sound_wave',blue:true,x:target.x,y:target.y,dir,r,halfAngle,t:waveDuration});
   for(const other of enemies){
    if(other===target||other.dead||dist(other,target)>r+other.r)continue;
-   if(Math.cos(Math.atan2(other.y-target.y,other.x-target.x)-dir)>=Math.cos(halfAngle))hit(other,18,'echo');
+   if(Math.cos(Math.atan2(other.y-target.y,other.x-target.x)-dir)>=Math.cos(halfAngle))hit(other,18*multiplier('attack_power'),'echo');
   }
  }else if(k==='mjolnir'){
   const nearby=enemies.filter(e=>!e.dead&&e!==target&&dist(e,target)<=CONFIG.weapons.hammer.range*3)
@@ -80,7 +80,7 @@ function comboStrike(k,target){
   for(const other of [target,...nearby]){
    const delay=step++*.055;
    effects.push({kind:'bolt',x:from.x,y:from.y-20,endX:other.x,endY:other.y-20,t:.22+delay});
-   if(!other.dead)hit(other,30,'lightning');
+   if(!other.dead)hit(other,30*multiplier('attack_power'),'lightning');
    from=other;
   }
  }
@@ -136,7 +136,7 @@ function attackSatellite(k,w){
 }
 function advancePellet(q,dt){
  q.x+=q.vx*dt;q.y+=q.vy*dt;
- const e=enemies.find(e=>!e.dead&&dist(e,q)<e.r+6);
+ const e=enemies.find(e=>!e.dead&&dist(e,q)<e.r+6*multiplier('projectile_size'));
  if(e){hit(e,q.damage,'bb_drone');q.t=0}
 }
 function castPitch(target,damage){
@@ -148,7 +148,7 @@ function advancePitch(q,dt){
  q.x=q.ox+Math.cos(q.angle)*forward-Math.sin(q.angle)*side;
  q.y=q.oy+Math.sin(q.angle)*forward+Math.cos(q.angle)*side;
  for(const e of enemies){
-  if(e.dead||dist(e,q)>100+e.r)continue;
+  if(e.dead||dist(e,q)>100*multiplier('projectile_size')+e.r)continue;
   if(q.caught.size>=6&&!q.caught.has(e))continue;
   if(!q.caught.has(e)){
    q.caught.set(e,q.age);
@@ -166,6 +166,7 @@ function drawPitch(q){
  const wind=asset('tornado');
  ctx.save();
  ctx.translate(q.x,q.y);
+ const scale=multiplier('projectile_size');ctx.scale(scale,scale);
  ctx.globalAlpha=Math.min(1,q.t*5,(q.age+.05)*8);
  ctx.strokeStyle='#acf4fa';ctx.lineWidth=2;
  for(let i=0;i<3;i++){
@@ -206,16 +207,20 @@ function supportValue(key,lv=supportLevels[key]){
 }
 function weaponStats(k,lv){
  const base=CONFIG.weapons[k], upgrades=lv-1;
- if(combos[k])return {...base,period:base.period/(1+supportValue('stopwatch')/100)};
+ if(combos[k])return {...base,damage:base.damage*multiplier('attack_power'),period:base.period/(1+supportValue('stopwatch')/100)};
  const at24=Math.floor(lv/2), at35=Math.floor(upgrades/2);
  const speedBonus=k==='drone'?.1*at24:base.speedGrowth*upgrades;
- const w={...base,damage:base.damage*(1+base.damageGrowth*upgrades),
+ const w={...base,damage:base.damage*(1+base.damageGrowth*upgrades)*multiplier('attack_power'),
   period:base.period/(1+speedBonus)/(1+supportValue('stopwatch')/100)};
  switch(k){
   case 'rubber_ball': w.targets=3+at35; break;
   case 'drone': w.count=1+at35; break;
   case 'lego': w.radius=50*(1+.1*at24); w.lifetime=3+.6*at35; break;
   case 'glue': w.radius=50; w.lifetime=3+.5*at35; w.slow=.5+.05*upgrades; break;
+ }
+ if(w.radius){
+  w.radius*=multiplier('zone_size');
+  w.lifetime*=multiplier('zone_duration');
  }
  return w;
 }
@@ -231,6 +236,85 @@ function asset(id){
 }
 // Stage 02 · café (block_consumer_enemy_v0.8.6.xlsx)
 let stage=1,spills=[],volley=null;
+// The next registered stage is reached through the same intermission shop.
+const stages=[
+ {name:'편의점',label:'CONVENIENCE STORE',defense:{enemy:0,drunk:3,coin:0,boss:5},bossReduction:.1},
+ {name:'카페',label:'CAFE',defense:{enemy:1,hot:0,ice:0,electric:2,boss:3},bossReduction:0}
+];
+const passives={
+ crit_chance:['크리티컬 확률','근접 직접 타격에만 적용'],
+ max_hp:['최대 체력','다음 전투 시작 시 전부 회복'],
+ attack_power:['공격력','추가 파동·번개·지속 피해 포함'],
+ projectile_size:['투사체 크기','발사체 크기와 적중 범위'],
+ zone_size:['장판 범위','플레이어 장판 반경'],
+ zone_duration:['장판 지속 시간','플레이어 장판 유지 시간'],
+ collision_damage:['충돌 대미지','치명타로 날아간 적의 최대 체력 기준'],
+ ultimate_damage:['궁극기 대미지','일망타진 전용']
+};
+const shopLevels={};
+const shopCap=5;
+const shopCost=lv=>20+5*lv;
+const multiplier=(key,lv=shopLevels[key])=>1+lv*.05;
+const maxHealth=(lv=shopLevels.max_hp)=>CONFIG.maxHp*(100+5*lv)/100;
+const critChance=(lv=shopLevels.crit_chance)=>(CONFIG.crit*100+5*lv)/100;
+const collisionRate=(lv=shopLevels.collision_damage)=>.5*(1+.1*lv);
+const ultimatePower=(lv=shopLevels.ultimate_damage)=>ultimate.damage*(1+.2*lv);
+function shopValue(key,lv){
+ switch(key){
+  case 'crit_chance':return Math.round(100*critChance(lv))+'%';
+  case 'max_hp':return Math.round(maxHealth(lv)*10)/10+' HP';
+  case 'collision_damage':return Math.round(100*collisionRate(lv))+'%';
+  case 'ultimate_damage':return String(Math.round(ultimatePower(lv)));
+  default:return Math.round(multiplier(key,lv)*100)+'%';
+ }
+}
+function resetShop(){
+ for(const key of Object.keys(passives))shopLevels[key]=0;
+ if($('shop')?.open)$('shop').close();
+}
+function canShop(){
+ return !lab&&ended&&clearing&&!choosing&&!!stages[stage];
+}
+function showShop(){
+ if(!canShop())return;
+ keys.clear();
+ $('shopStage').textContent='STAGE 0'+stage+'  /  '+stages[stage-1].name+' 완료';
+ $('nextStage').textContent='0'+(stage+1)+'. '+stages[stage].name+'로 이동 →';
+ $('shopNote').textContent='구매한 강화는 이번 회차에 유지되며 장비 슬롯을 사용하지 않습니다.';
+ const grid=$('upgrades');
+ grid.replaceChildren();
+ for(const [key,[name,desc]] of Object.entries(passives)){
+  const button=document.createElement('button');
+  button.dataset.passive=key;
+  const image=key==='ultimate_damage'?'assets/hud/energy.png':icons+key+'.png';
+  button.innerHTML='<img src="'+image+'" alt=""><strong>'+name+'</strong><span class="rank"></span><span class="shop-desc">'+desc+'</span><b></b><span class="price"></span>';
+  button.onclick=()=>buyPassive(key);
+  grid.append(button);
+ }
+ refreshShop();
+ $('shop').showModal();
+}
+function refreshShop(){
+ $('balance').textContent=gold+' G';
+ for(const button of $('upgrades').children){
+  const k=button.dataset.passive,lv=shopLevels[k],max=lv===shopCap,cost=shopCost(lv);
+  button.querySelector('.rank').textContent='Lv.'+lv+' / '+shopCap;
+  button.querySelector('b').textContent=shopValue(k,lv)+(max?'':' → '+shopValue(k,lv+1));
+  button.querySelector('.price').textContent=max?'MAX':cost+' G';
+  button.disabled=max||gold<cost;
+  button.classList.toggle('maxed',max);
+ }
+}
+function buyPassive(key){
+ if(!canShop()||!$('shop').open||!Object.hasOwn(passives,key))return;
+ const lv=shopLevels[key],cost=shopCost(lv);
+ if(lv>=shopCap||gold<cost)return;
+ gold-=cost;
+ shopLevels[key]++;
+ $('shopNote').textContent=passives[key][0]+' Lv.'+(lv+1)+' 강화 완료  ·  '+cost+' G 사용';
+ refreshShop();
+}
+
 const cafeStats={
  enemy:{hp:75,speed:80,wind:.5,active:.1,recovery:1,range:46,arc:70,damage:9},
  drink:{hp:100,speed:60,wind:1,active:.1,recovery:2.5,range:190,damage:8},
@@ -243,18 +327,21 @@ const cafeFiles=['coffee_wave','hot_pool','ice_pool','coffee_workstation','order
 function selectStage(n){
  stage=n;spills=[];volley=null;
  if(lab)return;
- $('nextStage').hidden=true;
- $('stageName').textContent=n===1?'01. 편의점':'02. 카페';
- $('stageLabel').textContent='BLOCK CONSUMER / STAGE 0'+n+' / '+(n===1?'CONVENIENCE STORE':'CAFE');
+ $('openShop').hidden=true;
+ const current=stages[n-1];
+ $('stageName').textContent='0'+n+'. '+current.name;
+ $('stageLabel').textContent='BLOCK CONSUMER / STAGE 0'+n+' / '+current.label;
  document.title='진상퇴치반 | STAGE 0'+n;
 }
-function enterCafe(){
- if(!ended||!clearing||stage!==1||lab)return;
- selectStage(2);
+function enterNextStage(){
+ if(!canShop()||!$('shop').open)return;
+ $('shop').close();
+ selectStage(stage+1);
+ resetClock();
  drops=[];enemies=[];shots=[];effects=[];projectiles=[];zones=[];flying=[];cooldowns={};
  time=spawned=0;bossSpawned=clearing=choosing=ended=paused=false;
  keys.clear();$('overlay').hidden=true;
- p={x:480,y:470,r:16,hp:CONFIG.maxHp,shield:p.shield,shieldTimer:p.shieldTimer,charge:p.charge,inv:0,dir:'player'};
+ p={x:480,y:470,r:16,hp:maxHealth(),shield:p.shield,shieldTimer:p.shieldTimer,charge:p.charge,inv:0,dir:'player'};
 }
 function cafeType(seconds,roll){
  if(seconds<20)return 'enemy';
@@ -490,8 +577,11 @@ function startCountdown(){
  resetClock();
 }
 if(!lab)$('startGame').onclick=chooseStarter;
-function reset(){loadoutDirty=true;selectStage(1);consumed.clear();if($('combos')?.open)$('combos').close();drops=[];xp=0;level=1;gold=0;need=xpRequired(level);choosing=false;levels=lab?lab.loadout():{};supportLevels={};cooldowns={};projectiles=[];zones=[];$('choices').hidden=true;p={x:480,y:470,r:16,hp:CONFIG.maxHp,shield:0,shieldTimer:0,charge:0,inv:0,dir:'player'};enemies=[];flying=[];effects=[];shots=[];time=0;spawned=0;clearing=false;attack=0;kills=0;paused=false;ended=false;weapon='fist';bossSpawned=false;keys.clear();$('overlay').hidden=true;if(!lab)showTitle(true)}reset();$('restart').onclick=$('again').onclick=reset;
-if(!lab)$('nextStage').onclick=enterCafe;
+function reset(){resetShop();loadoutDirty=true;selectStage(1);consumed.clear();if($('combos')?.open)$('combos').close();drops=[];xp=0;level=1;gold=0;need=xpRequired(level);choosing=false;levels=lab?lab.loadout():{};supportLevels={};cooldowns={};projectiles=[];zones=[];$('choices').hidden=true;p={x:480,y:470,r:16,hp:maxHealth(),shield:0,shieldTimer:0,charge:0,inv:0,dir:'player'};enemies=[];flying=[];effects=[];shots=[];time=0;spawned=0;clearing=false;attack=0;kills=0;paused=false;ended=false;weapon='fist';bossSpawned=false;keys.clear();$('overlay').hidden=true;if(!lab)showTitle(true)}reset();$('restart').onclick=$('again').onclick=reset;
+if(!lab){
+ $('openShop').onclick=showShop;
+ $('nextStage').onclick=enterNextStage;
+}
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 function blocked(x,y,r){return y-r<playTop}
 const topSize=45, topRadius=72;
@@ -576,7 +666,11 @@ function spawnEnemy(boss=false,variant){
   if(i===29)return false;
  }
  const type=variant||(boss?'boss':normalEnemyType(time));
- const hp=stage===2?cafeSpec(type).hp:{enemy:50,drunk:120,coin:70,boss:1000}[type];enemies.push({x,y,r:boss?25:15,hp,max:hp,type,bossReinforcement:bossSpawned&&!boss,speed:stage===2?cafeSpec(type).speed:{enemy:80,drunk:48,coin:65,boss:65}[type],phase:"move",aim:0,nextThrow:boss?time+(stage===2?6:bossThrow.period):Infinity,normalThrows:0});return true}
+ const hp=stage===2?cafeSpec(type).hp:{enemy:50,drunk:120,coin:70,boss:1000}[type];
+ const rules=stages[stage-1];
+ enemies.push({x,y,r:boss?25:15,hp,max:hp,type,
+  defense:rules.defense[type]??0,damageReduction:boss?rules.bossReduction:0,
+  bossReinforcement:bossSpawned&&!boss,speed:stage===2?cafeSpec(type).speed:{enemy:80,drunk:48,coin:65,boss:65}[type],phase:"move",aim:0,nextThrow:boss?time+(stage===2?6:bossThrow.period):Infinity,normalThrows:0});return true}
 const dropSizes={xp:16,gold:18,first_aid:30,magnet:30,energy_drink:30};
 function dropLoot(e,rewardOnly=false){
  if(lab)return;
@@ -615,7 +709,7 @@ function collectLoot(dt){
   switch(d.kind){
    case 'xp': xp+=stage===2?2:1;break;
    case 'gold': gold++;break;
-   case 'first_aid': p.hp=Math.min(CONFIG.maxHp,p.hp+CONFIG.maxHp*.2);break;
+   case 'first_aid': p.hp=Math.min(maxHealth(),p.hp+maxHealth()*.2);break;
    case 'energy_drink': p.charge=Math.min(100,p.charge+10);break;
    case 'magnet':
     pullRewards();
@@ -717,7 +811,7 @@ function advanceUltimate(dt){
   tone(185,34,.28,.32);
   for(const e of enemies){
    if(e.dead||dist(e,cast)>ultimate.radius)continue;
-   hit(e,ultimate.damage,'ultimate');
+   hit(e,ultimatePower(),'ultimate');
    if(canDisplaceOrStun(e)&&!e.critImmune){
     const a=Math.atan2(e.y-cast.y,e.x-cast.x);
     interruptChannel(e);
@@ -731,19 +825,29 @@ function advanceUltimate(dt){
  if(cast.age>=ultimate.wind+ultimate.stop+ultimate.burst)p.cast=null;
  return false;
 }
-const shopLevels={collision_damage:0};
+
 function criticalCollisionDamage(enemy){
- return enemy.max*.5*(1+.1*shopLevels.collision_damage);
+ return enemy.max*collisionRate();
+}
+// Apply the damage floor before percentage reduction, once per hit or tick.
+const bypassDefense=new Set(['reflection','collision','ultimate','ultimateCollision']);
+const minimumDamageRatio=.2;
+function enemyDamage(e,damage,source,crit=false){
+ if(e.invulnerable)return 0;
+ const raw=damage*(crit?CONFIG.critMultiplier:1);
+ const afterDefense=bypassDefense.has(source)?raw:Math.max(raw-e.defense,raw*minimumDamageRatio);
+ return afterDefense*(1-e.damageReduction);
 }
 function hit(e,damage,source){
  if(e.dead)return;
  const direct=source==='ultimate';
  const fromUltimate=direct||source==='ultimateCollision';
- const crit=meleeWeapons.has(source)&&!e.critImmune&&Math.random()<CONFIG.crit;
- const dealt=damage*(crit?CONFIG.critMultiplier:1)*(stage===1&&e.type==='boss'?.9:1);
+ const crit=meleeWeapons.has(source)&&!e.critImmune&&Math.random()<critChance();
+ const dealt=enemyDamage(e,damage,source,crit);
+ if(dealt<=0)return;
  e.hp-=dealt;
  effects.push({x:e.x,y:e.y,t:.35,text:crit?'CRITICAL!':String(Math.round(dealt)),color:crit?'#ffb329':'#fff'});
- if(e.hp>0)return;
+ if(e.hp>1e-9)return;
  e.dead=true;kills++;
  if(!fromUltimate)p.charge=Math.min(100,Math.round((p.charge+1+supportValue('battery'))*10)/10);
  if(e.type==='boss'){clearStage(e);return}
@@ -959,8 +1063,8 @@ function update(dt){
   effects.forEach(e=>e.t-=dt);
   effects=effects.filter(e=>e.t>0);
   if(!choosing&&!drops.some(d=>d.pulled)){
-   finish((stage===1?'편의점 의뢰 완료!':'카페 의뢰 완료!')+' · 누적 '+kills+'명 제압');
-   if(!lab&&stage===1)$('nextStage').hidden=false;
+   finish(stages[stage-1].name+' 의뢰 완료!'+' · 누적 '+kills+'명 제압');
+   if(canShop())$('openShop').hidden=false;
   }
   return;
  }
@@ -986,7 +1090,7 @@ for(const s of shots){
  if(levels.reflect_top)reflectAtTop(s);
  if(s.reflected){
   const target=enemies.find(e=>!e.dead&&dist(s,e)<e.r+s.r);
-  if(target){hit(target,s.damage);s.t=0}
+  if(target){hit(target,s.damage,'reflection');s.t=0}
  }else if(dist(s,p)<p.r+s.r){
   if(s.kind!=='bottle'&&supportLevels.pot_lid&&Math.random()<supportValue('pot_lid')/100){
    s.reflected=true;s.vx*=-1;s.vy*=-1;s.t=2;
@@ -1029,7 +1133,7 @@ for(const [k,lv] of Object.entries(levels)){
  const damage=w.damage;let target=targets[0];
  if(k==='magic_pitch')castPitch(target,damage);
  else if(['bb','baseball','boomerang','rubber_ball','slime_ball'].includes(k)){
- const size=k==='boomerang'?Math.round(topSize*.75*1.05**(lv-1)):24;
+ const size=(k==='boomerang'?Math.round(topSize*.75*1.05**(lv-1)):24)*multiplier('projectile_size');
  projectiles.push({kind:k,size,x:p.x,y:p.y-10,target,damage,t:2,age:0,seen:new Set(),left:w.targets||1,ox:p.x,oy:p.y});
  }else if(k==='lego'||k==='glue'){
   const duration=.22+dist(p,target)/1200;
@@ -1066,8 +1170,12 @@ for(const q of projectiles){q.t-=dt;q.age+=dt;
   else{q.x+=(q.target.x-q.x)/d*step;q.y+=(q.target.y-q.y)/d*step;}
   continue;
  }
- if(d<=step+q.target.r){let e=q.target;hit(e,q.damage);
- if(q.kind==='slime_ball')zones.push({kind:'glue',x:e.x,y:e.y,r:40,t:2,lifetime:2,slow:.5,flight:0,tick:0,damage:0});
+ const extraRadius=(q.kind==='bb'?6:12)*(multiplier('projectile_size')-1);
+ if(d<=step+q.target.r+extraRadius){let e=q.target;hit(e,q.damage);
+ if(q.kind==='slime_ball'){
+  const lifetime=2*multiplier('zone_duration');
+  zones.push({kind:'glue',x:e.x,y:e.y,r:40*multiplier('zone_size'),t:lifetime,lifetime,slow:.5,flight:0,tick:0,damage:0});
+ }
  if(q.kind==='baseball')stun(e,.5);q.seen.add(e);q.left--;if(q.left>0){q.target=enemies.filter(e=>!e.dead&&!q.seen.has(e)&&dist(q,e)<180).sort((a,b)=>dist(a,q)-dist(b,q))[0];if(!q.target)q.t=0;}else q.t=0;}else{q.x+=(q.target.x-q.x)/d*step;q.y+=(q.target.y-q.y)/d*step;}}
 projectiles=projectiles.filter(q=>q.t>0);
 if(bossSpawned)separateBoss();
@@ -1121,11 +1229,11 @@ function showChoices(previous=[],starter=false){
   b.dataset.key=k;
   const title=heal?'체력 회복':info.name;
   const upgrade=starter?'Lv.1':combos[k]?info.parts.map(part=>(supports[part]||CONFIG.weapons[part]).name).join(' + ')+' 소모':heal?'최대 체력의 20%':lv?'Lv.'+lv+' → '+(lv+1):'신규 획득';
-  const detail=starter?'공격력 '+info.damage+' / '+info.period+'초':combos[k]?info.desc:heal?'HP '+p.hp+' → '+Math.min(CONFIG.maxHp,p.hp+CONFIG.maxHp*.2):info.desc?info.desc(supportValue(k,(lv||0)+1)):'';
+  const detail=starter?'공격력 '+info.damage+' / '+info.period+'초':combos[k]?info.desc:heal?'HP '+Math.round(p.hp*10)/10+' → '+Math.round(Math.min(maxHealth(),p.hp+maxHealth()*.2)*10)/10:info.desc?info.desc(supportValue(k,(lv||0)+1)):'';
   b.innerHTML='<span class="category" title="'+type+'" aria-label="'+type+'">'+(heal?'+':combos[k]?'조합':type[0])+'</span><img alt="" src="'+icons+k+'.png"><strong>'+title+'</strong><span>'+upgrade+'</span><small>'+detail+'</small>';
   b.onclick=()=>{
    if(!choosing||!b.isConnected)return;
-   if(heal)p.hp=Math.min(CONFIG.maxHp,p.hp+CONFIG.maxHp*.2);
+   if(heal)p.hp=Math.min(maxHealth(),p.hp+maxHealth()*.2);
    else if(combos[k]?!combine(k):!equip(k))return;
    choosing=false;el.hidden=true;
    if(starter)startCountdown();
@@ -1251,14 +1359,17 @@ for(const q of projectiles){
   ctx.rotate(q.age*2*Math.PI*3);
   sprite(q.kind,-q.size/2,-q.size/2,q.size,q.size,'#ffd35a');
   ctx.restore();
- }else if(q.kind==='bb')sprite('bb_pellet',Math.round(q.x)-6,Math.round(q.y)-6,12,12,'#e0e5ff');
+ }else if(q.kind==='bb'){
+  const radius=6*multiplier('projectile_size');
+  sprite('bb_pellet',Math.round(q.x)-radius,Math.round(q.y)-radius,radius*2,radius*2,'#e0e5ff');
+ }
  else sprite(q.kind,q.x-q.size/2,q.y-q.size/2,q.size,q.size,'#ffd35a');
 }
 if(levels.spinning_top)for(let i=0;i<levels.spinning_top;i++){
  const o=topPosition(i,levels.spinning_top);
  sprite('spinning_top',Math.round(o.x-topSize/2),Math.round(o.y-topSize/2),topSize,topSize,'#ddd');
 }
-let hy=Math.max(4,p.y-57);ctx.fillStyle='#182329';ctx.fillRect(p.x-24,hy,48,7);ctx.fillStyle=p.hp>CONFIG.maxHp*.3?'#69e394':'#ff6969';ctx.fillRect(p.x-23,hy+1,46*p.hp/CONFIG.maxHp,5);ctx.strokeStyle='#fff';ctx.strokeRect(p.x-24,hy,48,7);
+let hy=Math.max(4,p.y-57);ctx.fillStyle='#182329';ctx.fillRect(p.x-24,hy,48,7);ctx.fillStyle=p.hp>maxHealth()*.3?'#69e394':'#ff6969';ctx.fillRect(p.x-23,hy+1,46*p.hp/maxHealth(),5);ctx.strokeStyle='#fff';ctx.strokeRect(p.x-24,hy,48,7);
 if(p.shield){
  ctx.strokeStyle='#80ebff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(p.x,p.y-16,32,0,Math.PI*2);ctx.stroke();ctx.lineWidth=1;
  ctx.fillStyle='#80ebff';ctx.fillRect(p.x-24,hy-5,48*p.shield/supportValue('dictionary'),3);
@@ -1342,6 +1453,7 @@ function enableSound(){
 addEventListener('pointerdown',enableSound);
 if(!lab)$('craft').onclick=showCombos;
 addEventListener('keydown',e=>{
+ if($('shop')?.open)return;
  if(opening){if(e.repeat)e.preventDefault();return}
  if(e.code==='F2'){
   e.preventDefault();
