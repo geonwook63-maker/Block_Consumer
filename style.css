@@ -159,3 +159,36 @@ body.opening #status{position:fixed;bottom:0;background:#101b29;padding:5px}
  #shop footer span{display:none}#shop footer button{margin:0;font-size:13px;padding:9px}
  #shop small{font-size:10px}#shop p{font-size:13px}.wallet{font-size:18px;gap:4px}
 }
+
+/* Battle menus */
+.arena{container-type:inline-size}
+#pauseMenu{width:min(370px,92vw);padding:28px;background:#15292f;color:#f5fff9;border:2px solid #649286;border-radius:14px;text-align:center;box-shadow:0 8px #0b171d}
+#pauseMenu::backdrop{background:#061017bd}
+#pauseMenu h2{font-size:30px;margin:8px 0}
+#pauseStats{margin:0 0 22px;color:#bcd7ce}
+#pauseMenu button{display:block;width:100%;margin:9px 0;font-weight:700;padding:13px}
+#pauseMenu #resume{background:#a2efd1;color:#133b34}
+#pauseHint{display:block;letter-spacing:0;margin-top:20px;color:#bccfc9}
+#pauseMenu button:is(:hover,:focus-visible),#choices button:focus-visible{outline:2px solid #ffda86;outline-offset:2px}
+#choices{background:#09171de8;z-index:5}
+#choices h2{margin:0;color:#ffdf94;font-size:clamp(20px,3cqw,34px)}
+#choices p{color:#c0d6d4;margin:6px 0 22px}
+.reward-cards button{position:relative;width:min(23%,210px);padding:16px 9px;gap:9px;border:1px solid #476369;border-top:3px solid var(--tag);border-radius:10px;background:linear-gradient(#243a41,#16292e);box-shadow:0 4px #0b1519}
+.reward-cards .category,.reward-cards [data-type="조합"] .category{width:auto;padding:0 10px;border-radius:12px}
+.reward-cards kbd{position:absolute;top:13px;left:12px;color:#c1d3cf;border:1px solid #547076;border-radius:4px;padding:2px 5px}
+.reward-cards img{width:68px;height:68px;filter:drop-shadow(0 4px 0 #101d24)}
+.reward-cards strong{font-size:18px}
+.reward-cards span{font-weight:bold;font-size:13px}
+.reward-cards small{width:100%;border-top:1px solid #ffffff21;padding-top:9px;line-height:1.6;font-size:13px;color:#e0eeed}
+#choices #reroll{margin:20px auto 0}
+@container (max-width:720px){
+ #choices h2{font-size:17px;margin-bottom:6px}
+ #choices p,.reward-cards kbd{display:none}
+ .reward-cards{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+ .reward-cards button{width:100%;display:grid;grid-template-columns:40px 1fr;gap:2px;padding:5px}
+ .reward-cards .category,.reward-cards [data-type="조합"] .category{padding:0 3px;line-height:16px}
+ .reward-cards img{width:36px;height:36px;grid-row:2/4}
+ .reward-cards strong{font-size:13px}
+ .reward-cards span,.reward-cards small{font-size:11px;line-height:1.25;padding-top:1px}
+ #choices #reroll{margin:6px auto 0;padding:5px}
+}
