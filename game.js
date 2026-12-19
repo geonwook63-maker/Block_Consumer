@@ -310,7 +310,7 @@ function buyPassive(key){
  if(!canShop()||!$('shop').open||!Object.hasOwn(passives,key))return;
  const lv=shopLevels[key],cost=shopCost(lv);
  if(lv>=shopCap||gold<cost)return;
- gold-=cost;
+ gold-=cost;playCue('purchase');
  shopLevels[key]++;
  $('shopNote').textContent=passives[key][0]+' Lv.'+(lv+1)+' 강화 완료  ·  '+cost+' G 사용';
  refreshShop();
@@ -856,6 +856,7 @@ function collectLoot(dt){
    continue;
   }
   d.dead=true;
+  playCue(d.kind);
   switch(d.kind){
    case 'xp': xp+=(d.amount||1)*(stage===3?1.5:stage);break;
    case 'gold': gold+=d.amount||1;break;
@@ -932,17 +933,168 @@ function drawLoot(){
 }
 const meleeWeapons=new Set(['fist','bat','frying_pan','hammer','fly_swatter','sonic_knuckle','mjolnir','aluminum_bat']);
 const ultimate={damage:80,knockback:90,radius:CONFIG.weapons.bat.range*1.5,wind:.1,stop:.08,burst:.2};
-let audioBus;
-function tone(hz,end,duration,volume){
- if(!audioBus||audioBus.state!=='running')return;
- const osc=audioBus.createOscillator(),gain=audioBus.createGain(),t=audioBus.currentTime;
- osc.type='triangle';
+// Keep the local MP3 on an HTML audio element so file:// playback works.
+const regularMusic=new Audio('sounds/bgm.mp3'),bossMusic=new Audio('sounds/boss.mp3');
+let bgm=regularMusic;
+for(const track of [regularMusic,bossMusic]){
+ track.loop=true;
+ track.volume=0;
+}
+const soundOptions={master:80,music:60,sfx:70,mute:false};
+const soundKey='block-consumer.audio.v1';
+try{
+ const saved=JSON.parse(localStorage.getItem(soundKey));
+ for(const key of ['master','music','sfx']){
+  if(Number.isFinite(saved?.[key]))soundOptions[key]=clamp(saved[key],0,100);
+ }
+ soundOptions.mute=saved?.mute===true;
+}catch{}
+let audioBus,effectGain,effectMix,unlocked=false,voices=0,musicMode='',fadeTimer;
+const masterVolume=()=>soundOptions.mute?0:soundOptions.master/100;
+function syncMusic(force=false){
+ if(!unlocked)return;
+ syncWarning();
+ const mode=paused||document.hidden?'pause':opening?'title':choosing||$('combos').open?'choice':
+  $('shop')?.open?'shop':ended||clearing?'result':bossSpawned?'boss':'battle';
+ const next=bossSpawned&&!clearing&&!ended&&!opening?bossMusic:regularMusic;
+ if(!force&&mode===musicMode&&next===bgm)return;
+ musicMode=mode;
+ clearInterval(fadeTimer);
+ const level=masterVolume();
+ warningAudio.volume=level*soundOptions.sfx/100;
+ if(next!==bgm){
+  bgm=next;
+  if(bgm===bossMusic)bgm.currentTime=0;
+ }
+ const other=bgm===bossMusic?regularMusic:bossMusic;
+ bgm.muted=other.muted=!level||!soundOptions.music;
+ if(effectGain)effectGain.gain.setTargetAtTime(level*soundOptions.sfx/100,audioBus.currentTime,.01);
+ if(mode==='pause'){bgm.pause();other.pause();bgm.volume=other.volume=0;return}
+ const musicGain=.4;
+ const target=level*soundOptions.music/100*musicGain*({choice:.33,shop:.55,title:.65,result:.25}[mode]??1);
+ const initial=bgm.volume,from=other.volume,start=performance.now();
+ if(bgm.paused)bgm.play().catch(()=>{});
+ fadeTimer=setInterval(()=>{
+  const u=Math.min(1,(performance.now()-start)/350);
+  bgm.volume=clamp(initial+(target-initial)*u,0,1);
+  other.volume=from*(1-u);
+  if(u===1){other.pause();clearInterval(fadeTimer)}
+ },25);
+}
+function enableSound(){
+ if(!unlocked){unlocked=true;syncMusic(true)}
+ else if(bgm.paused&&!paused&&!document.hidden&&!bgm.error)syncMusic(true);
+ if(window.AudioContext&&!audioBus){
+  try{
+   audioBus=new AudioContext();
+   effectGain=audioBus.createGain();
+   effectGain.gain.value=masterVolume()*soundOptions.sfx/100;
+   // Boost quiet cues and soft-limit overlapping peaks before the volume sliders.
+   effectMix=audioBus.createWaveShaper();
+   effectMix.curve=Float32Array.from({length:4097},(_,i)=>.9*Math.tanh(5*(i/2048-1)));
+   effectMix.connect(effectGain).connect(audioBus.destination);
+  }catch{audioBus=null}
+ }
+ if(audioBus?.state==='suspended')audioBus.resume().catch(()=>{});
+}
+function tone(hz,end,duration,volume,type='triangle',delay=0){
+ if(!effectGain||audioBus.state==='closed'||!masterVolume()||!soundOptions.sfx||voices>=12)return;
+ const osc=audioBus.createOscillator(),gain=audioBus.createGain(),t=audioBus.currentTime+delay;
+ osc.type=type;
  osc.frequency.setValueAtTime(hz,t);
  osc.frequency.exponentialRampToValueAtTime(end,t+duration);
- gain.gain.setValueAtTime(volume,t);
- gain.gain.exponentialRampToValueAtTime(.001,t+duration);
- osc.connect(gain).connect(audioBus.destination);
+ gain.gain.setValueAtTime(.0001,t);
+ gain.gain.linearRampToValueAtTime(volume,t+.004);
+ gain.gain.exponentialRampToValueAtTime(volume*.45,t+duration*.32);
+ gain.gain.exponentialRampToValueAtTime(.0001,t+duration);
+ osc.connect(gain).connect(effectMix);
+ voices++;
+ osc.onended=()=>{voices--;osc.disconnect();gain.disconnect()};
  osc.start(t);osc.stop(t+duration);
+}
+// A short crack over a falling drum hit, mixed once and reused across strikes.
+let criticalBuffer;
+function criticalImpact(){
+ if(!masterVolume()||!soundOptions.sfx||voices>=12)return;
+ if(!criticalBuffer){
+  const rate=audioBus.sampleRate;
+  criticalBuffer=audioBus.createBuffer(1,Math.ceil(rate*.27),rate);
+  const data=criticalBuffer.getChannelData(0);
+  let low=0,mid=0;
+  for(let i=0;i<data.length;i++){
+   const t=i/rate,noise=Math.random()*2-1;
+   mid+=.35*(noise-mid);
+   low+=.08*(noise-low);
+   const phase=2*Math.PI*(62*t+3.8*(1-Math.exp(-65*t)));
+   const thump=.18*Math.sin(phase)*Math.exp(-20*t);
+   const crack=.42*(mid-low)*Math.exp(-65*t);
+   const crunch=.36*low*Math.exp(-24*t);
+   data[i]=(thump+crack+crunch)*Math.min(1,t*1200,(data.length-i)/200);
+  }
+ }
+ const source=audioBus.createBufferSource();
+ source.buffer=criticalBuffer;
+ source.playbackRate.value=.94+Math.random()*.12;
+ source.connect(effectMix);
+ voices++;
+ source.onended=()=>{voices--;source.disconnect()};
+ source.start();
+}
+// Per-cue cooldown (ms), loudness, waveform, notes or frequency sweeps.
+const cues={
+ click:[55,.07,'triangle',510],
+ select:[70,.12,'triangle',523,784],
+ reroll:[100,.1,'triangle',659,494,740],
+ purchase:[90,.12,'triangle',784,988,1319],
+ hit:[85,.10,'triangle',[240,60]],
+ crit:[140],
+ defeat:[140,.075,'triangle',[330,80]],
+ hurt:[140,.09,'sawtooth',[230,70],[155,50]],
+ shield:[130,.09,'sine',880,1175],
+ xp:[100,.055,'sine',[840,1210]],
+ gold:[120,.07,'triangle',988,1319],
+ first_aid:[160,.1,'sine',523,659,784],
+ magnet:[170,.09,'triangle',[280,1200]],
+ energy_drink:[150,.09,'triangle',440,880,1320],
+ level:[200,.15,'triangle',523,659,784,1047],
+ combo:[250,.14,'triangle',392,523,659,784,1047,1319],
+ clear:[400,.16,'triangle',523,659,784,1047,784,1047],
+ over:[400,.15,'triangle',392,330,294,196]
+};
+const cueTimes=new Map();
+// The fourth pulse starts near 2.15s. Keep the original cadence and leave a short gap before the boss.
+const warningEnd=2.1;
+const warningAudio=new Audio('sounds/warning.mp3#t=0,'+warningEnd);
+warningAudio.preload='auto';
+let warningActive=false;
+function syncWarning(){
+ const elapsed=time-stageDuration();
+ const active=!lab&&!bossSpawned&&!ended&&elapsed>=0&&elapsed<warningEnd;
+ if(!active||!playing()){
+  if(warningActive)warningAudio.pause();
+  warningActive=false;
+  return;
+ }
+ if(!warningActive){
+  warningActive=true;
+  warningAudio.currentTime=elapsed;
+  warningAudio.play().catch(()=>{});
+ }
+}
+function playCue(name){
+ const cue=cues[name];
+ if(!cue||!effectGain||document.hidden)return;
+ const now=performance.now();
+ if(now<(cueTimes.get(name)||0))return;
+ cueTimes.set(name,now+cue[0]);
+ if(name==='crit')return criticalImpact();
+ const important=['level','clear','over','combo'].includes(name);
+ if(!important&&voices>=6)return;
+ const beat=important?.12:.065;
+ for(let i=3;i<cue.length;i++){
+  const note=cue[i], [a,b]=Array.isArray(note)?note:[note,note];
+  tone(a,b,beat*1.9,cue[1],cue[2],(i-3)*beat);
+ }
 }
 function startUltimate(){
  if(p.cast||p.charge<100)return;
@@ -996,6 +1148,7 @@ function hit(e,damage,source){
  const dealt=enemyDamage(e,damage,source,crit);
  if(dealt<=0)return;
  e.hp-=dealt;
+ playCue(crit?'crit':e.hp<=1e-9?'defeat':'hit');
  effects.push({x:e.x,y:e.y,t:.35,text:crit?'CRITICAL!':String(Math.round(dealt)),color:crit?'#ffb329':'#fff'});
  if(e.hp>1e-9)return;
  e.dead=true;kills++;
@@ -1048,10 +1201,11 @@ function hurt(n){
 function applyDamage(n){
  const absorbed=Math.min(p.shield,n);
  p.feedback={at:time,absorbed,loss:Math.min(p.hp,n-absorbed)};
+ playCue(n>absorbed?'hurt':'shield');
  p.shield-=absorbed;
  p.hp=Math.max(0,p.hp-(n-absorbed));
 }
-function finish(msg){ended=true;choosing=false;$('choices').hidden=true;$('result').textContent=msg;$('overlay').hidden=false}
+function finish(msg){playCue(clearing?'clear':'over');ended=true;choosing=false;$('choices').hidden=true;$('result').textContent=msg;$('overlay').hidden=false}
 function clearStage(boss){
  volley=null;spills=[];
  clearing=true;
@@ -1068,6 +1222,7 @@ function clearStage(boss){
  shots=[];
 }
 function stageDuration(){return stage===3?240:CONFIG.duration}
+const bossDelay=3;
 function updateSpawns(){
  const count=stage===3?500:CONFIG.enemyCount;
  if(lab)return lab.populate();
@@ -1082,10 +1237,13 @@ function updateSpawns(){
   if(!spawnEnemy())break;
   spawned++;
  }
- if(time<stageDuration())return;
+ const elapsed=time-stageDuration();
+ if(elapsed<0)return;
+ if(elapsed<bossDelay)return;
  if(!bossSpawned)bossSpawned=spawnEnemy(true);
+ if(!bossSpawned)return;
  const rate=(1+CONFIG.spawnRamp)*count/stageDuration()*CONFIG.bossSpawnRate;
- const extra=Math.floor((time-stageDuration())*rate);
+ const extra=Math.floor((elapsed-bossDelay)*rate);
  if(spawned<count+extra&&enemies.length<100&&spawnEnemy())spawned++;
 }
 const enemyAttacks={
@@ -1394,6 +1552,7 @@ function rewardDetail(k,lv=0){
  return lines.join('<br>');
 }
 function showChoices(previous=[],starter=false){
+ if(!starter&&!previous.length)playCue('level');
  choosing=true;
  const el=$('choices');
  el.hidden=false;
@@ -1427,6 +1586,7 @@ function showChoices(previous=[],starter=false){
    if(!choosing||!b.isConnected)return;
    if(heal)p.hp=Math.min(maxHealth(),p.hp+maxHealth()*.2);
    else if(combos[k]?!combine(k):!equip(k))return;
+   playCue(heal?'first_aid':combos[k]?'combo':'select');
    choosing=false;el.hidden=true;
    if(starter)startCountdown();
    updateLoadout();
@@ -1443,6 +1603,7 @@ function showChoices(previous=[],starter=false){
  reroll.onclick=()=>{
   if(!choosing||reroll.disabled||!reroll.isConnected)return;
   reroll.disabled=true;
+  playCue('reroll');
   showChoices(options,starter);
  };
  el.append(reroll);
@@ -1646,8 +1807,17 @@ for(const s of shots){
  if(energy.value!==p.charge)energy.value=p.charge;
  if(lab)lab.hud();
  else{
-  setText('phase',bossSpawned?'보스전 경과':'남은 시간');
-  const t=bossSpawned?Math.floor(time-stageDuration()):Math.max(0,Math.ceil(stageDuration()-time));
+  const elapsed=time-stageDuration();
+  const warning=elapsed>=0&&!bossSpawned&&!ended;
+  const banner=$('bossWarning');
+  if(banner.hidden===warning)banner.hidden=!warning;
+  if(warning){
+   // Match the three pulses in warning.mp3, then hold until the boss arrives.
+   banner.classList.toggle('dim',elapsed<.19||(elapsed>=.61&&elapsed<.84)||(elapsed>=1.26&&elapsed<1.5));
+  }
+  setText('phase',bossSpawned?'보스전 경과':warning?'보스 등장 전':'남은 시간');
+  const remaining=stageDuration()+(warning||bossSpawned?bossDelay:0)-time;
+  const t=bossSpawned?Math.floor(-remaining):Math.max(0,Math.ceil(remaining));
   setText('time',Math.floor(t/60)+':'+String(t%60).padStart(2,'0'));
   setText('kills',kills);
   setText('level','Lv.'+level);
@@ -1696,11 +1866,13 @@ function updateLoadout(force=true){
   }).join('');
  }
 }
-function enableSound(){
- if(window.AudioContext&&!audioBus)audioBus=new AudioContext();
- if(audioBus?.state==='suspended')audioBus.resume();
-}
 addEventListener('pointerdown',enableSound);
+addEventListener('keydown',enableSound,{capture:true});
+document.addEventListener('visibilitychange',()=>syncMusic());
+document.addEventListener('click',event=>{
+ const button=event.target.closest('button');
+ if(button&&!button.closest('#choices,#upgrades'))playCue('click');
+});
 if(!lab)$('craft').onclick=showCombos;
 const pauseMenu=document.createElement('dialog');
 pauseMenu.id='pauseMenu';
@@ -1711,15 +1883,43 @@ pauseMenu.innerHTML='<small id="pauseStage"></small><h2 id="pauseTitle">일시�
  (lab?'':'<button id="toTitle">시작 화면으로</button>')+
  '<small id="pauseHint">계속하기 외의 선택은 현재 진행을 초기화합니다.</small>';
 document.body.append(pauseMenu);
+const soundPanel=document.createElement('fieldset');
+soundPanel.id='soundPanel';
+soundPanel.innerHTML='<legend>사운드 설정</legend>';
+for(const [key,label] of Object.entries({master:'전체 음량',music:'배경 음악',sfx:'효과음',mute:'전체 음소거'})){
+ const row=document.createElement('label'),input=document.createElement('input');
+ input.id='audio-'+key;
+ input.type=key==='mute'?'checkbox':'range';
+ const value=document.createElement('output');
+ if(key==='mute'){
+  input.checked=soundOptions.mute;
+  row.append(input,label);
+ }else{
+  input.min=0;input.max=100;input.value=soundOptions[key];
+  value.textContent=input.value+'%';
+  value.htmlFor.add(input.id);
+  row.append(label,input,value);
+ }
+ input.oninput=()=>{
+  soundOptions[key]=key==='mute'?input.checked:input.valueAsNumber;
+  value.textContent=input.value+'%';
+  syncMusic(true);
+  try{localStorage.setItem(soundKey,JSON.stringify(soundOptions))}catch{}
+ };
+ if(key!=='music')input.onchange=()=>playCue('select');
+ soundPanel.append(row);
+}
+$('pauseHint').before(soundPanel);
+
 function pauseBattle(){
  if(opening||paused||ended||clearing||choosing||$('combos').open||!ready)return;
  paused=true;keys.clear();resetClock();
  $('pauseStage').textContent=lab?'조합 무기 테스트':'STAGE 0'+stage+'  /  '+stages[stage-1].name;
  $('pauseStats').textContent='Lv.'+level+'　·　HP '+Math.ceil(p.hp)+' / '+maxHealth()+'　·　'+kills+'명 제압';
- pauseMenu.showModal();
+ pauseMenu.showModal();syncMusic();
 }
 function resumeBattle(){
- pauseMenu.close();paused=false;keys.clear();resetClock();
+ pauseMenu.close();paused=false;keys.clear();resetClock();syncMusic();
 }
 pauseMenu.oncancel=e=>{e.preventDefault();resumeBattle()};
 $('resume').onclick=resumeBattle;
@@ -1737,7 +1937,7 @@ addEventListener('keydown',e=>{
   return;
  }
  const k=inputKey(e);
- if(!e.repeat&&!movementKeys[e.code]&&!k.startsWith('arrow'))enableSound();
+
  if(!$('combos').open&&(e.code==='Escape'||e.code==='KeyP')){
   e.preventDefault();
   if(!e.repeat)paused?resumeBattle():pauseBattle();
@@ -1789,6 +1989,7 @@ function sampleFrame(now,gap,work){
 }
 let wasPlaying=false;
 function runFrame(now,backup){
+ syncMusic();
  const gap=last?Math.max(0,now-last):0;
  last=now;
  if(countdown&&ready&&!paused&&!document.hidden&&!$('combos').open){

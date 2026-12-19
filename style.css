@@ -22,6 +22,10 @@
 .loadout b.max{color:#ffdf76;border-color:#ffcb50}
 #bossMeter{position:absolute;top:1.2cqw;left:50%;transform:translateX(-50%);width:56%;display:flex;gap:1cqw;align-items:center;background:#121e29eb;border:1px solid #b88181;padding:.55cqw 1cqw;border-radius:5px;font:bold clamp(10px,1.4cqw,15px) system-ui;pointer-events:none}
 #bossMeter b{color:#ffafa6;letter-spacing:1px}
+#bossWarning{position:absolute;top:1.5cqw;left:50%;transform:translateX(-50%);width:44%;display:flex;align-items:center;justify-content:center;gap:2cqw;padding:.6cqw 0;background:linear-gradient(90deg,transparent,#310e1af5 23% 77%,transparent);color:#ffedba;font:1000 4.6cqw/1.1 system-ui;letter-spacing:.45cqw;text-shadow:0 .28cqw #b21826,0 0 1.4cqw #ff3025;pointer-events:none}
+#bossWarning::before,#bossWarning::after{content:"";width:6cqw;height:2.5cqw;background:repeating-linear-gradient(115deg,#ff5547 0 1cqw,transparent 1cqw 1.6cqw)}
+#bossWarning::after{transform:scaleX(-1)}
+@media(prefers-reduced-motion:no-preference){#bossWarning.dim{opacity:.28}}
 #bossMeter span{min-width:4ch;text-align:right;font-variant-numeric:tabular-nums}
 #bossMeter progress{--fill:#dc6964;margin:0;flex:1;min-width:0;height:clamp(9px,1.6cqw,18px)}
 #choices{overflow:auto;padding:8px}
@@ -192,3 +196,12 @@ body.opening #status{position:fixed;bottom:0;background:#101b29;padding:5px}
  .reward-cards span,.reward-cards small{font-size:11px;line-height:1.25;padding-top:1px}
  #choices #reroll{margin:6px auto 0;padding:5px}
 }
+
+#pauseMenu{max-height:94dvh;overflow:auto}
+#soundPanel{margin:20px 0 0;padding:10px 14px;border:1px solid #446760;border-radius:8px;color:#d9f2ea;text-align:left;font-size:13px;min-width:0}
+#soundPanel legend{padding:0 7px;color:#a2efd1;font-weight:bold}
+#soundPanel label{display:grid;grid-template-columns:65px 1fr 42px;align-items:center;gap:6px;min-height:32px}
+#soundPanel input{margin:0;accent-color:#9be2c6;cursor:pointer}
+#soundPanel input[type=range]{width:100%;min-width:0}
+#soundPanel output{text-align:right;font-variant-numeric:tabular-nums}
+#soundPanel label:last-child{display:flex;border-top:1px solid #375651;margin-top:6px;padding-top:7px}

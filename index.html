@@ -1,9 +1,9 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>진상퇴치반</title><link rel="stylesheet" href="style.css?v=095-ui"></head><body class="opening">
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>진상퇴치반</title><link rel="stylesheet" href="style.css?v=096-sound"></head><body class="opening">
 <section id="intro" aria-label="진상퇴치반 시작 화면">
  <div id="cover">
   <div class="game-logo"><small>BLOCK CONSUMER</small><h1>진상<span>퇴치반</span></h1></div>
   <button id="startGame">게임 시작</button>
-  <span class="build">v0.9.5</span>
+  <span class="build">v0.9.6</span>
  </div>
 </section>
 <main hidden><header><div><small id="stageLabel">BLOCK CONSUMER / STAGE 01 / CONVENIENCE STORE</small><h1>진상퇴치반 <span id="stageName">01. 편의점</span></h1></div><div><button id="craft" disabled>조합 무기 안내 · C</button> <button id="pauseButton">Ⅱ 일시정지 · Esc</button> <button id="restart">다시 시작</button></div></header>
@@ -18,6 +18,7 @@
  <div class="playfield">
   <canvas id="game" width="960" height="600"></canvas>
   <div id="countdown" role="status" hidden></div>
+  <div id="bossWarning" role="alert" aria-label="보스 등장 임박" hidden>BOSS</div>
   <div id="bossMeter" hidden>
    <b>BOSS</b><progress id="bossHp" aria-label="보스 체력"></progress><span id="bossPercent"></span>
   </div>
@@ -59,4 +60,4 @@ window.addEventListener('error',function(event){
  status.hidden=false;
 },true);
 </script>
-<script src="game.js?v=095-ui"></script></body></html>
+<script src="game.js?v=096-sound"></script></body></html>
