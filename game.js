@@ -721,7 +721,7 @@ function startCountdown(){
  resetClock();
 }
 if(!lab)$('startGame').onclick=chooseStarter;
-function reset(){resetShop();loadoutDirty=true;selectStage(1);consumed.clear();if($('combos')?.open)$('combos').close();drops=[];xp=0;level=1;gold=0;need=xpRequired(level);choosing=false;levels=lab?lab.loadout():{};supportLevels={};cooldowns={};projectiles=[];zones=[];$('choices').hidden=true;p={x:480,y:470,r:16,hp:maxHealth(),shield:0,shieldTimer:0,charge:0,inv:0,dir:'player'};enemies=[];flying=[];effects=[];shots=[];time=0;spawned=0;clearing=false;attack=0;kills=0;paused=false;ended=false;weapon='fist';bossSpawned=false;keys.clear();$('overlay').hidden=true;if(!lab)showTitle(true)}reset();$('restart').onclick=reset;
+function reset(){resetShop();loadoutDirty=true;selectStage(1);consumed.clear();if($('combos')?.open)$('combos').close();drops=[];xp=0;level=1;gold=0;need=xpRequired(level);choosing=false;levels=lab?lab.loadout():{};supportLevels={};cooldowns={};projectiles=[];zones=[];$('choices').hidden=true;p={x:480,y:470,r:16,hp:maxHealth(),shield:0,shieldTimer:0,charge:0,inv:0,dir:'player'};enemies=[];flying=[];effects=[];shots=[];time=0;spawned=0;clearing=false;attack=0;kills=0;paused=false;ended=false;weapon='fist';bossSpawned=false;keys.clear();$('overlay').hidden=true;if(!lab)showTitle(true)}reset();
 $('again').onclick=()=>{
  const retry=!lab&&!canShop();
  reset();
@@ -1022,6 +1022,30 @@ function tone(hz,end,duration,volume,type='triangle',delay=0){
  osc.start(t);osc.stop(t+duration);
 }
 // A short crack over a falling drum hit, mixed once and reused across strikes.
+let flightNoise;
+function criticalFlight(){
+ if(!masterVolume()||!soundOptions.sfx||voices>=12)return;
+ if(!flightNoise){
+  const rate=audioBus.sampleRate;
+  flightNoise=audioBus.createBuffer(1,Math.ceil(rate*.45),rate);
+  const data=flightNoise.getChannelData(0);
+  for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
+ }
+ const source=audioBus.createBufferSource(),filter=audioBus.createBiquadFilter();
+ const gain=audioBus.createGain(),t=audioBus.currentTime;
+ source.buffer=flightNoise;
+ filter.type='bandpass';
+ filter.Q.value=.85;
+ filter.frequency.setValueAtTime(1800,t);
+ filter.frequency.exponentialRampToValueAtTime(290,t+.4);
+ gain.gain.setValueAtTime(0,t);
+ gain.gain.linearRampToValueAtTime(.23,t+.085);
+ gain.gain.exponentialRampToValueAtTime(.001,t+.42);
+ source.connect(filter).connect(gain).connect(effectMix);
+ voices++;
+ source.onended=()=>{voices--;source.disconnect();filter.disconnect();gain.disconnect()};
+ source.start(t);
+}
 let criticalBuffer;
 function criticalImpact(){
  if(!masterVolume()||!soundOptions.sfx||voices>=12)return;
@@ -1057,6 +1081,7 @@ const cues={
  purchase:[90,.12,'triangle',784,988,1319],
  hit:[85,.10,'triangle',[240,60]],
  crit:[140],
+ flight:[150],
  defeat:[140,.075,'triangle',[330,80]],
  hurt:[140,.09,'sawtooth',[230,70],[155,50]],
  shield:[130,.09,'sine',880,1175],
@@ -1097,6 +1122,7 @@ function playCue(name){
  if(now<(cueTimes.get(name)||0))return;
  cueTimes.set(name,now+cue[0]);
  if(name==='crit')return criticalImpact();
+ if(name==='flight')return criticalFlight();
  const important=['level','clear','over','combo'].includes(name);
  if(!important&&voices>=6)return;
  const beat=important?.12:.065;
@@ -1165,6 +1191,7 @@ function hit(e,damage,source){
  if(e.type==='boss'){clearStage(e);return}
  dropLoot(e);
  if(crit||(direct&&!e.critImmune)){
+  if(crit)playCue('flight');
   const a=Math.atan2(e.y-p.y,e.x-p.x);
   flying.push({...e,vx:Math.cos(a)*540,vy:Math.sin(a)*540,t:direct?.5:.65,
    damage:direct?damage*CONFIG.ultimateCollisionRatio:criticalCollisionDamage(e),
@@ -2089,7 +2116,7 @@ function resetClock(){
  sampleStart=frames=peakGap=peakWork=0;
 }
 document.addEventListener('visibilitychange',resetClock);
-for(const id of ['restart','again'])$(id).addEventListener('click',()=>{worst=null;resetClock()});
+for(const id of ['retry','again'])$(id).addEventListener('click',()=>{worst=null;resetClock()});
 // Only bridge a missing animation callback while the tab can still run timers.
 setInterval(()=>{
  if(!lastSignal||!wasPlaying||!playing())return;
