@@ -205,3 +205,28 @@ body.opening #status{position:fixed;bottom:0;background:#101b29;padding:5px}
 #soundPanel input[type=range]{width:100%;min-width:0}
 #soundPanel output{text-align:right;font-variant-numeric:tabular-nums}
 #soundPanel label:last-child{display:flex;border-top:1px solid #375651;margin-top:6px;padding-top:7px}
+
+/* Battle results */
+#rangeOption{display:flex;align-items:center;gap:8px;font-size:14px;margin:18px 0 0;cursor:pointer}
+#rangeOption input{accent-color:#9be2c6;width:17px;height:17px}
+#overlay{z-index:6;overflow:auto;padding:10px;align-content:safe center;background:#07151be3}
+#battleResult{--accent:#9ff0cc;margin:auto;width:min(94%,520px);border:1px solid #52786c;border-top:4px solid var(--accent);border-radius:12px;padding:clamp(10px,3cqw,28px);background:#15292f;box-shadow:0 6px #0a151c}
+.lost #battleResult{--accent:#ff9b8b}
+#resultStage{color:#b7d1ca;font-weight:700}
+#battleResult h2{margin:5px 0 18px;color:var(--accent);font-size:clamp(22px,4cqw,34px)}
+#resultStats{display:grid;grid-template-columns:repeat(3,1fr);margin:0;padding:15px 0;background:#0e1f27;border-radius:8px;font-size:13px;color:#b2cdc8}
+#resultStats div+div{border-left:1px solid #354e51}
+#resultStats dd{margin:0}
+#resultStats dd:first-of-type{font-size:clamp(16px,3cqw,24px);font-weight:800;color:#fff;margin:3px 0}
+#resultStats div:last-child dd:first-of-type{color:#ffda89}
+#resultLevel{font-size:15px;margin:18px 0 10px}
+#resultItems{list-style:none;display:flex;flex-wrap:wrap;justify-content:center;padding:0;gap:6px;margin:0 0 20px}
+#resultItems li{position:relative;border:1px solid #54746f;border-radius:6px;background:#233e44;padding:3px}
+#resultItems img{display:block;width:clamp(22px,5cqw,36px);image-rendering:pixelated}
+#resultItems b{position:absolute;right:0;bottom:0;color:#ffdf91;background:#10222e;border-radius:3px;padding:0 3px;font-size:11px}
+@container(max-width:520px){
+ #resultStats{font-size:11px;padding:7px 0}
+ #battleResult button{font-size:12px;padding:8px}
+ #battleResult h2,#resultItems{margin-bottom:8px}
+ #resultLevel{margin:8px 0}
+}

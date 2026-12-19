@@ -456,13 +456,16 @@ function drawLanes(){
 const cafeStats={
  enemy:{hp:75,speed:80,wind:.5,active:.1,recovery:1,range:46,arc:70,damage:9},
  drink:{hp:100,speed:60,wind:1,active:.1,recovery:2.5,range:190,damage:8},
- electric:{hp:120,speed:72,wind:.7,active:2,recovery:1.5,range:80,damage:4},
+ electric:{hp:120,speed:72,attackSpeedRatio:.75,wind:.7,active:2,recovery:1.5,range:80,damage:4},
  boss:{hp:1300,speed:64,wind:.8,active:.2,recovery:1.5,range:220,damage:18}
 };
 const cafeSpec=type=>cafeStats[type==='hot'||type==='ice'?'drink':type];
 const poolRadius=33;
 const cafeFiles=['coffee_wave','hot_pool','ice_pool','coffee_workstation','order_counter','dessert_showcase','pastry_shelf','floor_a','floor_b','drink','electric'];
 function selectStage(n){
+ previousTime=n===1?0:previousTime+time;
+ stageKills=n===1?0:kills;
+ stageGold=n===1?0:gold;
  stage=n;eliteIndex=0;spills=[];volley=null;
  if(lab)return;
  $('openShop').hidden=true;
@@ -568,7 +571,7 @@ function drawCafeHazards(){
   else disc(s.x,s.y,r,drinkColor(s.kind)+'88',drinkColor(s.kind));
  }
  for(const e of enemies)if(e.type==='electric'&&!e.dead&&!e.invulnerable&&['windUp','attack'].includes(e.phase)){
-  disc(e.x,e.y,cafeStats.electric.range,e.phase==='attack'?'#ffd33845':'#ffd33818','#ffe872');
+
   if(e.phase==='attack'){
    const a=e.elapsed*12;
    ctx.save();ctx.translate(e.x,e.y-26);ctx.rotate(a);
@@ -689,6 +692,7 @@ function xpRequired(currentLevel){
  return 5+6*Math.min(steps,9)+3*Math.max(0,steps-9);
 }
 let drops=[],xp=0,level=1,gold=0,need=xpRequired(level),choosing=false,levels={},p,enemies,flying,effects,shots,time,spawned,clearing,attack,kills,paused,ended,weapon,last,bossSpawned;
+let stageKills=0,stageGold=0,previousTime=0;
 let loadoutDirty=true,opening=!lab,countdown=0;
 function showTitle(visible){
  opening=visible;
@@ -717,7 +721,12 @@ function startCountdown(){
  resetClock();
 }
 if(!lab)$('startGame').onclick=chooseStarter;
-function reset(){resetShop();loadoutDirty=true;selectStage(1);consumed.clear();if($('combos')?.open)$('combos').close();drops=[];xp=0;level=1;gold=0;need=xpRequired(level);choosing=false;levels=lab?lab.loadout():{};supportLevels={};cooldowns={};projectiles=[];zones=[];$('choices').hidden=true;p={x:480,y:470,r:16,hp:maxHealth(),shield:0,shieldTimer:0,charge:0,inv:0,dir:'player'};enemies=[];flying=[];effects=[];shots=[];time=0;spawned=0;clearing=false;attack=0;kills=0;paused=false;ended=false;weapon='fist';bossSpawned=false;keys.clear();$('overlay').hidden=true;if(!lab)showTitle(true)}reset();$('restart').onclick=$('again').onclick=reset;
+function reset(){resetShop();loadoutDirty=true;selectStage(1);consumed.clear();if($('combos')?.open)$('combos').close();drops=[];xp=0;level=1;gold=0;need=xpRequired(level);choosing=false;levels=lab?lab.loadout():{};supportLevels={};cooldowns={};projectiles=[];zones=[];$('choices').hidden=true;p={x:480,y:470,r:16,hp:maxHealth(),shield:0,shieldTimer:0,charge:0,inv:0,dir:'player'};enemies=[];flying=[];effects=[];shots=[];time=0;spawned=0;clearing=false;attack=0;kills=0;paused=false;ended=false;weapon='fist';bossSpawned=false;keys.clear();$('overlay').hidden=true;if(!lab)showTitle(true)}reset();$('restart').onclick=reset;
+$('again').onclick=()=>{
+ const retry=!lab&&!canShop();
+ reset();
+ if(retry)chooseStarter();
+};
 if(!lab){
  $('openShop').onclick=showShop;
  $('nextStage').onclick=enterNextStage;
@@ -1205,7 +1214,33 @@ function applyDamage(n){
  p.shield-=absorbed;
  p.hp=Math.max(0,p.hp-(n-absorbed));
 }
-function finish(msg){playCue(clearing?'clear':'over');ended=true;choosing=false;$('choices').hidden=true;$('result').textContent=msg;$('overlay').hidden=false}
+function formatTime(seconds){
+ const t=Math.floor(seconds);
+ return Math.floor(t/60)+':'+String(t%60).padStart(2,'0');
+}
+function finish(){
+ playCue(clearing?'clear':'over');
+ ended=true;choosing=false;keys.clear();
+ $('choices').hidden=true;
+ $('overlay').hidden=false;
+ $('result').textContent=clearing?(stage===stages.length?'모든 의뢰 완료':'스테이지 클리어'):'게임 오버';
+ if(lab)return;
+ $('overlay').classList.toggle('lost',!clearing);
+ $('resultStage').textContent='STAGE 0'+stage+'  /  '+stages[stage-1].name;
+ $('resultStats').innerHTML=[
+  ['전투 시간',formatTime(time),'누적 '+formatTime(previousTime+time)],
+  ['적 제압',(kills-stageKills)+'명','누적 '+kills+'명'],
+  ['획득 골드','+'+(gold-stageGold)+' G','보유 '+gold+' G']
+ ].map(([title,value,total])=>'<div><dt>'+title+'</dt><dd>'+value+'</dd><dd>'+total+'</dd></div>').join('');
+ $('resultLevel').textContent='Lv.'+level+'   ·   HP '+Math.ceil(p.hp)+' / '+maxHealth();
+ $('resultItems').innerHTML=Object.entries({...levels,...supportLevels}).map(([k,lv])=>{
+  const name=(supports[k]||CONFIG.weapons[k]).name;
+  return '<li title="'+name+'"><img src="'+icons+k+'.png" alt="'+name+'"><b>'+(combos[k]?'★':lv)+'</b></li>';
+ }).join('');
+ $('openShop').hidden=!canShop();
+ $('again').textContent=canShop()?'시작 화면으로':'다시 도전';
+ (canShop()?$('openShop'):$('again')).focus({preventScroll:true});
+}
 function clearStage(boss){
  volley=null;spills=[];
  clearing=true;
@@ -1335,9 +1370,13 @@ function updateEnemy(e,dt){
  e.phase='attack';
  if(e.struck)return;
  if(e.type==='electric'){
+  e.aim=angle;
+  const speed=e.speed*spec.attackSpeedRatio*(time<e.slowUntil?1-e.slow:1);
+  const step=Math.min(speed*dt,Math.max(0,d-e.r-p.r));
+  move(e,Math.cos(angle)*step,Math.sin(angle)*step);
   if(e.ticks<4&&t>=spec.wind+e.ticks*.5){
    e.ticks++;
-   if(d<=spec.range)applyDamage(spec.damage);
+   if(dist(e,p)<=spec.range)applyDamage(spec.damage);
   }
   return;
  }
@@ -1380,8 +1419,7 @@ function update(dt){
   effects.forEach(e=>e.t-=dt);
   effects=effects.filter(e=>e.t>0);
   if(!choosing&&!drops.some(d=>d.pulled)){
-   finish(stages[stage-1].name+' 의뢰 완료!'+' · 누적 '+kills+'명 제압');
-   if(canShop())$('openShop').hidden=false;
+   finish();
   }
   return;
  }
@@ -1465,17 +1503,17 @@ for(const [k,lv] of Object.entries(levels)){
    flight:duration,duration,r:w.radius,t:w.lifetime,lifetime:w.lifetime,slow:w.slow,tick:0,damage});
  }
  else {
- const dir={right:0,left:Math.PI,back:-Math.PI/2,player:Math.PI/2}[p.dir];
+ const dir=facingAngle();
  if(['fist','hammer','fly_swatter','mjolnir','sonic_knuckle'].includes(k)){
   // Candidates are already sorted by distance.
   const dx=Math.round(Math.cos(dir)),dy=Math.round(Math.sin(dir));
   const nearest=targets.find(e=>(e.x-p.x)*dx+(e.y-p.y)*dy>0);
   if(!nearest)continue;
   targets=[nearest];
-  effects.push({x:nearest.x,y:nearest.y,t:.18,r:nearest.r});
+  if(rangeToggle.checked)effects.push({x:nearest.x,y:nearest.y,t:.18,r:nearest.r});
  }else if(w.arc||k==='megaphone'){
   const wave=k==='megaphone';
-  const halfAngle=wave?Math.acos(.55)*(.6+.1*(lv-1)):w.arc*Math.PI/360;
+  const halfAngle=weaponHalfAngle(k,w,lv);
   targets=targets.filter(e=>Math.cos(Math.atan2(e.y-p.y,e.x-p.x)-dir)>=Math.cos(halfAngle)-1e-9);
   if(!targets.length)continue;
   effects.push({kind:wave?'sound_wave':'sweep',x:p.x,y:p.y,r:w.range,dir,halfAngle,t:wave?waveDuration:.18});
@@ -1503,7 +1541,7 @@ for(const q of projectiles){q.t-=dt;q.age+=dt;
  if(q.kind==='baseball')stun(e,.5);q.seen.add(e);q.left--;if(q.left>0){q.target=enemies.filter(e=>!e.dead&&!e.invulnerable&&!q.seen.has(e)&&dist(q,e)<180).sort((a,b)=>dist(a,q)-dist(b,q))[0];if(!q.target)q.t=0;}else q.t=0;}else{q.x+=(q.target.x-q.x)/d*step;q.y+=(q.target.y-q.y)/d*step;}}
 projectiles=projectiles.filter(q=>q.t>0);
 if(bossSpawned)separateBoss();
-for(const f of flying){let n=Math.max(1,Math.ceil(Math.hypot(f.vx,f.vy)*dt/8));for(let i=0;i<n;i++){f.x+=f.vx*dt/n;f.y+=f.vy*dt/n;if(blocked(f.x,f.y,10)||f.x<0||f.x>W||f.y<0||f.y>H){f.t=0;break}for(const e of enemies)if(!e.dead&&!e.invulnerable&&!f.seen.has(e)&&dist(f,e)<f.r+e.r){f.seen.add(e);hit(e,f.damage,f.source);if(f.source==='ultimateCollision')tone(135,55,.07,.04)}}f.t-=dt}flying=flying.filter(f=>f.t>0);enemies=enemies.filter(e=>!e.dead);collectLoot(dt);if(!clearing)checkLevelUp();effects.forEach(e=>e.t-=dt);effects=effects.filter(e=>e.t>0);if(p.hp<=0)finish('게임 오버 · '+kills+'명 제압');}
+for(const f of flying){let n=Math.max(1,Math.ceil(Math.hypot(f.vx,f.vy)*dt/8));for(let i=0;i<n;i++){f.x+=f.vx*dt/n;f.y+=f.vy*dt/n;if(blocked(f.x,f.y,10)||f.x<0||f.x>W||f.y<0||f.y>H){f.t=0;break}for(const e of enemies)if(!e.dead&&!e.invulnerable&&!f.seen.has(e)&&dist(f,e)<f.r+e.r){f.seen.add(e);hit(e,f.damage,f.source);if(f.source==='ultimateCollision')tone(135,55,.07,.04)}}f.t-=dt}flying=flying.filter(f=>f.t>0);enemies=enemies.filter(e=>!e.dead);collectLoot(dt);if(!clearing)checkLevelUp();effects.forEach(e=>e.t-=dt);effects=effects.filter(e=>e.t>0);if(p.hp<=0)finish();}
 function canEquip(k){
  if(combos[k]||consumed.has(k))return false;
  const support=!!supports[k];
@@ -1619,6 +1657,12 @@ function sprite(id,x,y,w,h,color,target=ctx){
  }
 }
 const waveDuration=.4;
+function facingAngle(){
+ return {right:0,left:Math.PI,back:-Math.PI/2,player:Math.PI/2}[p.dir];
+}
+function weaponHalfAngle(k,w,lv){
+ return k==='megaphone'?Math.acos(.55)*(.6+.1*(lv-1)):(w.arc||180)*Math.PI/360;
+}
 function drawSweep(e){
  ctx.save();
  ctx.globalAlpha=Math.min(1,e.t/.1);
@@ -1795,7 +1839,7 @@ for(const s of shots){
   ctx.restore();
   continue;
  }
- ctx.fillStyle=s.reflected?'#89ffdf':'#e9bc4d';ctx.beginPath();ctx.arc(s.x,s.y,5,0,7);ctx.fill()}if(stage===2)drawCafeEffects();drawUltimate();for(const e of effects){if(e.kind==='bolt'){drawBolt(e);continue}if(e.kind==='sweep'){drawSweep(e);continue}if(e.kind==='sound_wave'){drawWave(e);continue}ctx.strokeStyle='#fff0a0';ctx.fillStyle=e.color||'#fff';if(e.r){ctx.beginPath();ctx.arc(e.x,e.y,e.r,0,7);ctx.stroke()}else{if(asset('impact')&&e.t>.22)ctx.drawImage(asset('impact'),e.x-24,e.y-40,48,48);ctx.font='bold 15px sans-serif';ctx.fillText(e.text,e.x-15,e.y-28-(.35-e.t)*40)}}drawHitFeedback();
+ ctx.fillStyle=s.reflected?'#89ffdf':'#e9bc4d';ctx.beginPath();ctx.arc(s.x,s.y,5,0,7);ctx.fill()}if(stage===2)drawCafeEffects();drawUltimate();for(const e of effects){if(e.kind==='bolt'){drawBolt(e);continue}if(e.kind==='sweep'){if(rangeToggle.checked)drawSweep(e);continue}if(e.kind==='sound_wave'){drawWave(e);continue}ctx.strokeStyle='#fff0a0';ctx.fillStyle=e.color||'#fff';if(e.r){ctx.beginPath();ctx.arc(e.x,e.y,e.r,0,7);ctx.stroke()}else{if(asset('impact')&&e.t>.22)ctx.drawImage(asset('impact'),e.x-24,e.y-40,48,48);ctx.font='bold 15px sans-serif';ctx.fillText(e.text,e.x-15,e.y-28-(.35-e.t)*40)}}drawHitFeedback();
  const charged=p.charge>=100;
  const meter=$('charge');
  if(charged&&!meter.classList.contains('charged'))tone(650,1100,.18,.09);
@@ -1909,7 +1953,15 @@ for(const [key,label] of Object.entries({master:'전체 음량',music:'배경 �
  if(key!=='music')input.onchange=()=>playCue('select');
  soundPanel.append(row);
 }
-$('pauseHint').before(soundPanel);
+const rangeOption=document.createElement('label');
+rangeOption.id='rangeOption';
+rangeOption.innerHTML='<input type="checkbox" id="showRanges"> 플레이어 공격 범위 표시';
+$('pauseHint').before(rangeOption,soundPanel);
+const rangeToggle=$('showRanges');
+try{rangeToggle.checked=localStorage.getItem('block-consumer.ranges')==='on'}catch{}
+rangeToggle.onchange=()=>{
+ try{localStorage.setItem('block-consumer.ranges',rangeToggle.checked?'on':'off')}catch{}
+};
 
 function pauseBattle(){
  if(opening||paused||ended||clearing||choosing||$('combos').open||!ready)return;

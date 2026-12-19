@@ -1,9 +1,9 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>진상퇴치반</title><link rel="stylesheet" href="style.css?v=096-sound"></head><body class="opening">
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>진상퇴치반</title><link rel="stylesheet" href="style.css?v=097-results"></head><body class="opening">
 <section id="intro" aria-label="진상퇴치반 시작 화면">
  <div id="cover">
   <div class="game-logo"><small>BLOCK CONSUMER</small><h1>진상<span>퇴치반</span></h1></div>
   <button id="startGame">게임 시작</button>
-  <span class="build">v0.9.6</span>
+  <span class="build">v0.9.7</span>
  </div>
 </section>
 <main hidden><header><div><small id="stageLabel">BLOCK CONSUMER / STAGE 01 / CONVENIENCE STORE</small><h1>진상퇴치반 <span id="stageName">01. 편의점</span></h1></div><div><button id="craft" disabled>조합 무기 안내 · C</button> <button id="pauseButton">Ⅱ 일시정지 · Esc</button> <button id="restart">다시 시작</button></div></header>
@@ -28,7 +28,12 @@
    <div class="loadout-title auxiliary">보조 <b id="supportCount"></b></div>
    <ol id="supportIcon" aria-label="보조무기"></ol>
   </aside>
- </div><div id="choices" hidden></div><div id="overlay" hidden><h2 id="result"></h2><button id="openShop" hidden>상점으로 이동 →</button> <button id="again">재시작</button></div></div>
+ </div><div id="choices" hidden></div><div id="overlay" hidden>
+ <section id="battleResult" aria-labelledby="result">
+  <small id="resultStage"></small><h2 id="result"></h2>
+  <dl id="resultStats"></dl>
+  <h3 id="resultLevel"></h3><ul id="resultItems" aria-label="보유 장비"></ul>
+ <button id="openShop" hidden>상점으로 이동 →</button> <button id="again">재시작</button></section></div></div>
 
 <footer><span>WASD / 방향키 이동 · SPACE 일망타진 · Esc / P 일시정지</span></footer></main><p id="status" role="status">에셋 불러오는 중…</p>
 <dialog id="shop" aria-labelledby="shopTitle">
@@ -60,4 +65,4 @@ window.addEventListener('error',function(event){
  status.hidden=false;
 },true);
 </script>
-<script src="game.js?v=096-sound"></script></body></html>
+<script src="game.js?v=097-results"></script></body></html>
