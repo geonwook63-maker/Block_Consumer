@@ -295,7 +295,7 @@ function showShop(){
  if(!canShop())return;
  keys.clear();
  $('shopStage').textContent=storeLabel()+' 완료';
- $('nextStage').textContent='1-'+(round+1)+'. 편의점으로 이동 →';
+ $('nextStage').textContent='다음 스테이지';
  $('shopNote').textContent='구매한 강화는 이번 회차에 유지되며 장비 슬롯을 사용하지 않습니다.';
  const grid=$('upgrades');
  grid.replaceChildren();
@@ -484,10 +484,10 @@ function selectStage(n,step=1){
  stageGold=step===1?0:gold;
  stage=n;eliteIndex=0;spills=[];volley=null;
  if(lab)return;
- $('openShop').hidden=true;
+
  const current=stages[n-1];
  $('stageName').textContent=n+'-'+round+' '+current.name;
- $('stageLabel').textContent='CHAPTER 0'+n+' / '+current.label+' / '+round+' OF 3';
+ $('stageLabel').textContent='CHAPTER 0'+n+'  ·  '+round+' / 3';
  document.title='진상퇴치반 | '+storeLabel();
 }
 function enterNextStage(){
@@ -498,7 +498,7 @@ function enterNextStage(){
  drops=[];enemies=[];shots=[];effects=[];projectiles=[];zones=[];flying=[];cooldowns={};
  time=spawned=0;bossSpawned=clearing=choosing=ended=paused=false;
  keys.clear();$('overlay').hidden=true;
- p={x:480,y:470,r:16,hp:maxHealth(),shield:p.shield,shieldTimer:p.shieldTimer,charge:p.charge,inv:0,dir:'player'};
+ p={x:W/2,y:470,r:16,hp:maxHealth(),shield:p.shield,shieldTimer:p.shieldTimer,charge:p.charge,inv:0,dir:'player'};
 }
 function cafeType(seconds,roll){
  if(seconds<20)return 'enemy';
@@ -648,7 +648,12 @@ function drawDrinkWave(s){
  ctx.restore();
 }
 
-const fixtures=[{x:38,y:48,w:96,h:82,id:'fridge'},{x:138,y:48,w:96,h:82,id:'fridge'},{x:238,y:48,w:96,h:82,id:'fridge'},{x:770,y:30,w:142,h:100,id:'counter'},...[350,452,554,656].map(x=>({x,y:38,w:96,h:92,id:'shelf'}))];
+const shelfCount=Math.floor((W-540)/102);
+const fixtures=[
+ ...[38,138,238].map(x=>({x,y:48,w:96,h:82,id:'fridge'})),
+ ...Array.from({length:shelfCount},(_,i)=>({x:350+i*102,y:38,w:96,h:92,id:'shelf'})),
+ {x:W-190,y:30,w:142,h:100,id:'counter'}
+];
 const playTop=Math.max(...fixtures.map(o=>o.y+o.h));
 const base='assets/jinsang_pixel_assets_v0.2/', icons='assets/jinsang_item_icons_v0.6/';
 const paths={floor_a:'tiles/floor_a.png',floor_b:'tiles/floor_b.png',shelf:'props/shelf.png',fridge:'props/fridge.png',counter:'props/counter.png',player_front:'characters/player_front.png',player_back:'characters/player_back.png',player_left:'characters/player_left.png',player_right:'characters/player_right.png',player_attack_left:'characters/player_attack_left.png',player_attack_right:'characters/player_attack_right.png',shouter_front:'characters/shouter_front.png',shouter_left:'characters/shouter_left.png',shouter_right:'characters/shouter_right.png',drunk_front:'characters/drunk_front.png',coin_front:'characters/coin_front.png',impact:'effects/impact.png'};
@@ -774,15 +779,16 @@ if(!lab){
  $('mapBack').onclick=()=>{showTitle(true);$('startGame').focus()};
 
 }
-function reset(){resetShop();loadoutDirty=true;selectStage(1);consumed.clear();if($('combos')?.open)$('combos').close();drops=[];xp=0;level=1;gold=0;need=xpRequired(level);choosing=false;levels=lab?lab.loadout():{};supportLevels={};cooldowns={};projectiles=[];zones=[];$('choices').hidden=true;p={x:480,y:470,r:16,hp:maxHealth(),shield:0,shieldTimer:0,charge:0,inv:0,dir:'player'};enemies=[];flying=[];effects=[];shots=[];time=0;spawned=0;clearing=false;attack=0;kills=0;paused=false;ended=false;weapon='fist';bossSpawned=false;keys.clear();$('overlay').hidden=true;if(!lab)showTitle(true)}reset();
+function reset(){resetShop();loadoutDirty=true;selectStage(1);consumed.clear();if($('combos')?.open)$('combos').close();drops=[];xp=0;level=1;gold=0;need=xpRequired(level);choosing=false;levels=lab?lab.loadout():{};supportLevels={};cooldowns={};projectiles=[];zones=[];$('choices').hidden=true;p={x:W/2,y:470,r:16,hp:maxHealth(),shield:0,shieldTimer:0,charge:0,inv:0,dir:'player'};enemies=[];flying=[];effects=[];shots=[];time=0;spawned=0;clearing=false;attack=0;kills=0;paused=false;ended=false;weapon='fist';bossSpawned=false;keys.clear();$('overlay').hidden=true;if(!lab)showTitle(true)}reset();
 $('again').onclick=()=>{
- const complete=!lab&&clearing&&!canShop(),retry=!lab&&!clearing;
+ if(canShop()){showShop();return}
+ const complete=!lab&&clearing,retry=!lab&&!clearing;
  reset();
  if(complete)showMap();
  else if(retry)chooseStarter();
 };
 if(!lab){
- $('openShop').onclick=showShop;
+
  $('nextStage').onclick=enterNextStage;
 }
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -1321,9 +1327,8 @@ function finish(){
   const name=(supports[k]||CONFIG.weapons[k]).name;
   return '<li title="'+name+'"><img src="'+icons+k+'.png" alt="'+name+'"><b>'+(combos[k]?'★':lv)+'</b></li>';
  }).join('');
- $('openShop').hidden=!canShop();
- $('again').textContent=canShop()?'시작 화면으로':clearing?'챕터 선택으로':'다시 도전';
- (canShop()?$('openShop'):$('again')).focus({preventScroll:true});
+ $('again').textContent=canShop()?'상점':clearing?'확인':'다시 도전';
+ $('again').focus({preventScroll:true});
 }
 function clearStage(boss){
  volley=null;spills=[];
@@ -1792,8 +1797,9 @@ function showChoices(previous=[],starter=false){
   const upgrade=starter?'Lv.1':combos[k]?info.parts.map(part=>(supports[part]||CONFIG.weapons[part]).name).join(' + ')+' 소모':heal?'최대 체력의 20%':lv?'Lv.'+lv+' → '+(lv+1):'신규 획득';
   const detail=rewardDetail(k,lv);
   b.innerHTML='<span class="category" title="'+type+'" aria-label="'+type+'">'+(heal?'+':combos[k]?'조합':type[0])+'</span><img alt="" src="'+icons+k+'.png"><strong>'+title+'</strong><span>'+upgrade+'</span><small>'+detail+'</small>';
-  b.onclick=()=>{
-   if(!choosing||!b.isConnected)return;
+  b.tabIndex=-1;
+  b.onclick=event=>{
+   if(event.detail===0||!choosing||!b.isConnected)return;
    if(heal)p.hp=Math.min(maxHealth(),p.hp+maxHealth()*.2);
    else if(combos[k]?!combine(k):!equip(k))return;
    playCue(heal?'first_aid':combos[k]?'combo':'select');
@@ -1802,7 +1808,7 @@ function showChoices(previous=[],starter=false){
    updateLoadout();
   };
   b.querySelector('.category').textContent=type;
-  b.insertAdjacentHTML('afterbegin','<kbd>'+(cards.childElementCount+1)+'</kbd>');
+
   cards.append(b);
  }
  const reroll=document.createElement('button');
@@ -1818,7 +1824,7 @@ function showChoices(previous=[],starter=false){
  };
  el.append(reroll);
  reroll.textContent+='  ·  R';
- cards.firstElementChild.focus({preventScroll:true});
+
 }
 function sprite(id,x,y,w,h,color,target=ctx){
  const im=asset(id);
@@ -2069,7 +2075,7 @@ function updateLoadout(force=true){
  if(lab)return;
  const button=$('craft');
  if(!lab)$('pauseButton').disabled=choosing||ended||clearing||!ready;
- const disabled=choosing||countdown>0||!ready||(ended&&!clearing);
+ const disabled=choosing||!ready||(ended&&!clearing);
  if(button.disabled!==disabled)button.disabled=disabled;
  if(!force&&!loadoutDirty)return;
  loadoutDirty=false;
@@ -2094,16 +2100,17 @@ document.addEventListener('click',event=>{
  const button=event.target.closest('button');
  if(button&&!button.closest('#choices,#upgrades'))playCue('click');
 });
-if(!lab)$('craft').onclick=showCombos;
 const pauseMenu=document.createElement('dialog');
 pauseMenu.id='pauseMenu';
 pauseMenu.setAttribute('aria-labelledby','pauseTitle');
 pauseMenu.innerHTML='<small id="pauseStage"></small><h2 id="pauseTitle">일시정지</h2><p id="pauseStats"></p>'+
  '<button id="resume" autofocus>계속하기 <kbd>Esc</kbd></button>'+
+ (lab?'':'<button id="craft">조합 무기 안내</button>')+
  '<button id="retry">다시 시작</button>'+
  (lab?'':'<button id="toTitle">시작 화면으로</button>')+
  '<small id="pauseHint">계속하기 외의 선택은 현재 진행을 초기화합니다.</small>';
 document.body.append(pauseMenu);
+if(!lab)$('craft').onclick=showCombos;
 const soundPanel=document.createElement('fieldset');
 soundPanel.id='soundPanel';
 soundPanel.innerHTML='<legend>사운드 설정</legend>';
@@ -2188,15 +2195,12 @@ addEventListener('keydown',e=>{
  }
  if(paused)return;
  if(choosing){
-  if(!e.repeat&&/^Digit[1-4]$/.test(e.code))$('choices').querySelectorAll('.reward-cards button')[Number(e.code.slice(-1))-1]?.click();
+  if(e.key==='Enter'||e.code==='Space')e.preventDefault();
   if(!e.repeat&&e.code==='KeyR')$('reroll')?.click();
   return;
  }
  if(lab&&lab.shortcut(e))return;
- if(!lab&&!countdown&&e.code==='KeyC'){
-  if(!e.repeat)$('combos').open?$('combos').close():showCombos();
-  return;
- }
+
  if($('combos').open)return;
  if(choosing)return;
  if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault();keys.add(k);if(e.repeat||ended||choosing||clearing||!ready)return;if(k===' '&&!paused&&!countdown)startUltimate()});addEventListener('keyup',e=>keys.delete(inputKey(e)));addEventListener('blur',()=>{resetClock();keys.clear();pauseBattle()});
