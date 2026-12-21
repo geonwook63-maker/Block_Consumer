@@ -242,7 +242,7 @@ let stage=1,spills=[],volley=null;
 const storeRounds=[
  {count:400,xp:1,mid:[.60,.90],late:[.45,.75],adds:[.70,.90],rate:.8,
   enemy:[50,0,8],drunk:[120,3,8],coin:[70,0,6],
-  boss:{kind:'enemy',name:'고성 진상',hp:700,defense:3,reduction:.05,speed:60}},
+  boss:{kind:'enemy',name:'고성 진상',hp:800,defense:3,reduction:.10,speed:60}},
  {count:440,xp:1.2,mid:[.55,.90],late:[.40,.75],adds:[.45,.75],rate:1.1,
   enemy:[60,1,9],drunk:[145,4,9],coin:[85,0,7],
   boss:{kind:'drunk',name:'만취 진상',hp:1000,defense:5,reduction:.10,speed:65}},
@@ -267,14 +267,20 @@ const passives={
  collision_damage:['충돌 대미지','치명타로 날아간 적의 최대 체력 기준'],
  ultimate_damage:['궁극기 대미지','일망타진 전용']
 };
-const shopLevels={};
+// Keep each shop's purchases for the entire chapter run.
+const chapterPurchases=new Map();
+function shopLevel(key){
+ let total=0;
+ for(const purchases of chapterPurchases.values())total+=purchases[key]??0;
+ return total;
+}
 const shopCap=5;
 const shopCost=lv=>20+5*lv;
-const multiplier=(key,lv=shopLevels[key])=>1+lv*.05;
-const maxHealth=(lv=shopLevels.max_hp)=>CONFIG.maxHp*(100+5*lv)/100;
-const critChance=(lv=shopLevels.crit_chance)=>(CONFIG.crit*100+5*lv)/100;
-const collisionRate=(lv=shopLevels.collision_damage)=>.5*(1+.1*lv);
-const ultimatePower=(lv=shopLevels.ultimate_damage)=>ultimate.damage*(1+.2*lv);
+const multiplier=(key,lv=shopLevel(key))=>1+lv*.05;
+const maxHealth=(lv=shopLevel('max_hp'))=>CONFIG.maxHp*(100+5*lv)/100;
+const critChance=(lv=shopLevel('crit_chance'))=>(CONFIG.crit*100+5*lv)/100;
+const collisionRate=(lv=shopLevel('collision_damage'))=>.5*(1+.1*lv);
+const ultimatePower=(lv=shopLevel('ultimate_damage'))=>ultimate.damage*(1+.2*lv);
 function shopValue(key,lv){
  switch(key){
   case 'crit_chance':return Math.round(100*critChance(lv))+'%';
@@ -285,7 +291,7 @@ function shopValue(key,lv){
  }
 }
 function resetShop(){
- for(const key of Object.keys(passives))shopLevels[key]=0;
+ chapterPurchases.clear();
  if($('shop')?.open)$('shop').close();
 }
 function canShop(){
@@ -296,7 +302,7 @@ function showShop(){
  keys.clear();
  $('shopStage').textContent=storeLabel()+' 완료';
  $('nextStage').textContent='다음 스테이지';
- $('shopNote').textContent='구매한 강화는 이번 회차에 유지되며 장비 슬롯을 사용하지 않습니다.';
+ $('shopNote').textContent='강화는 챕터 내에서 항목별로 최대 5레벨까지 누적됩니다.';
  const grid=$('upgrades');
  grid.replaceChildren();
  for(const [key,[name,desc]] of Object.entries(passives)){
@@ -313,7 +319,7 @@ function showShop(){
 function refreshShop(){
  $('balance').textContent=gold+' G';
  for(const button of $('upgrades').children){
-  const k=button.dataset.passive,lv=shopLevels[k],max=lv===shopCap,cost=shopCost(lv);
+  const k=button.dataset.passive,lv=shopLevel(k),max=lv>=shopCap,cost=shopCost(lv);
   button.querySelector('.rank').textContent='Lv.'+lv+' / '+shopCap;
   button.querySelector('b').textContent=shopValue(k,lv)+(max?'':' → '+shopValue(k,lv+1));
   button.querySelector('.price').textContent=max?'MAX':cost+' G';
@@ -323,12 +329,15 @@ function refreshShop(){
 }
 function buyPassive(key){
  if(!canShop()||!$('shop').open||!Object.hasOwn(passives,key))return;
- const lv=shopLevels[key],cost=shopCost(lv);
+ const lv=shopLevel(key),cost=shopCost(lv);
  if(lv>=shopCap||gold<cost)return;
- gold-=cost;playCue('purchase');
- shopLevels[key]++;
+ if(!chapterPurchases.has(round))chapterPurchases.set(round,{});
+ const purchases=chapterPurchases.get(round);
+ purchases[key]=(purchases[key]??0)+1;
+ gold-=cost;
  $('shopNote').textContent=passives[key][0]+' Lv.'+(lv+1)+' 강화 완료  ·  '+cost+' G 사용';
  refreshShop();
+ playCue('purchase');
 }
 
 // Stage 03 · mart
@@ -1423,16 +1432,16 @@ function updateBossThrows(e,angle){
  e.throwPose={phase,aim:attack.aim};
 }
 const storePatterns={
- melee:{range:75,arc:120,wind:1,active:.2,recovery:1.5,damage:18},
- shout:{range:180,arc:120,wind:1.2,active:.3,recovery:1,damage:22},
+ melee:{range:75,arc:120,wind:.9,active:.2,recovery:1.5,damage:18},
+ shout:{range:180,arc:120,wind:1,active:.3,recovery:1,damage:22},
  toss:{range:250,wind:.8,active:.2,recovery:1.5,damage:20},
  spray:{wind:1,active:0,recovery:1,damage:18},
  summon:{wind:1.5,active:0,recovery:1}
 };
 function callReinforcements(e){
- const wave=e.summons++===0?[8,2,2]:[10,5,5];
- for(const [i,type] of ['enemy','drunk','coin'].entries()){
-  for(let j=0;j<wave[i];j++){
+ e.summons++;
+ for(const [type,count] of [['enemy',4],['drunk',2]]){
+  for(let j=0;j<count;j++){
    if(spawnEnemy(false,type))enemies.at(-1).unrewarded=true;
   }
  }
@@ -1445,7 +1454,7 @@ function updateStoreLeader(e,dt,d,angle){
   if(!shouter&&e.hp<=[1050,450][e.summons])e.pattern='summon';
   else if(age+1e-9>=(e.nextSpecial??(shouter?5:6))){
    e.pattern=shouter?'shout':'spray';
-   e.nextSpecial=age+(shouter?7:8);
+   e.nextSpecial=age+(shouter?6.5:8);
   }else{
    const basic=shouter?'melee':'toss';
    if(d>storePatterns[basic].range){
@@ -1483,21 +1492,30 @@ function updateStoreLeader(e,dt,d,angle){
  if(t>=spec.active+spec.recovery){e.phase='move';e.pattern=null}
  else e.phase=t<spec.active?'attack':'recovery';
 }
+let shoutWave;
+function drawShout(e){
+ const source=asset('blue_wave');
+ if(!source)return;
+ if(!shoutWave){
+  shoutWave=document.createElement('canvas');
+  shoutWave.width=source.width;shoutWave.height=source.height;
+  const brush=shoutWave.getContext('2d');
+  brush.filter='url(#enemyWaveTint)';
+  brush.drawImage(source,0,0);
+ }
+ const spec=storePatterns.shout,casting=e.phase==='windUp';
+ const t=clamp(casting?e.elapsed/spec.wind:(e.elapsed-spec.wind)/spec.active,0,1);
+ const radius=spec.range*(casting?.65+.24*t:.89+.11*Math.min(1,t*3));
+ ctx.translate(e.x,e.y);ctx.rotate(e.aim);
+ ctx.globalAlpha=casting?.28+.46*t:Math.min(1,(1-t)*3);
+ ctx.imageSmoothingEnabled=false;
+ ctx.drawImage(shoutWave,0,7,292,282,0,-radius*.87,radius,radius*1.74);
+}
 function drawStoreWarning(){
- const e=enemies.find(e=>e.pattern&&e.phase==='windUp'&&!e.dead);
+ const e=enemies.find(e=>e.pattern==='shout'&&!e.dead&&(e.phase==='windUp'||e.phase==='attack'));
  if(!e)return;
  ctx.save();
- if(e.pattern==='shout'){
-  ctx.fillStyle='#ff594440';ctx.strokeStyle='#ff6546';ctx.lineWidth=2;
-  ctx.beginPath();ctx.moveTo(e.x,e.y);ctx.arc(e.x,e.y,180,e.aim-Math.PI/3,e.aim+Math.PI/3);
-  ctx.closePath();ctx.fill();ctx.stroke();
- }else if(e.pattern==='spray'||e.pattern==='summon'){
-  ctx.textAlign='center';ctx.font='bold 16px system-ui';
-  ctx.fillStyle='#ffde78';ctx.strokeStyle='#302131';ctx.lineWidth=4;
-  const label=e.pattern==='spray'?'잔돈 살포':'진상 증원';
-  const x=clamp(e.x,45,W-45);
-  ctx.strokeText(label,x,e.y-86);ctx.fillText(label,x,e.y-86);
- }
+ drawShout(e);
  ctx.restore();
 }
 function updateEnemy(e,dt){

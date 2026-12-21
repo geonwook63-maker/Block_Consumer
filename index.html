@@ -1,10 +1,15 @@
 <!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>진상퇴치반</title><link rel="stylesheet" href="style.css?v=111-balanced"></head><body class="opening">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+ <filter id="enemyWaveTint" color-interpolation-filters="sRGB">
+  <feColorMatrix values="0 .24 .95 0 0   .72 .25 0 0 0   .65 0 .10 0 0   0 0 0 1 0"/>
+ </filter>
+</defs></svg>
 <section id="intro" aria-label="진상퇴치반 시작 화면">
  <div id="cover">
   <div class="game-logo"><small>BLOCK CONSUMER</small><h1>진상<span>퇴치반</span></h1></div>
   <button id="startGame">게임 시작</button>
   <button id="titleOptions">⚙ 옵션</button>
-  <span class="build">v1.1.1</span>
+  <span class="build">v1.1.2</span>
  </div>
 </section>
 <section id="chapterMap" aria-label="챕터 선택" hidden>
@@ -80,4 +85,4 @@ window.addEventListener('error',function(event){
  status.hidden=false;
 },true);
 </script>
-<script src="game.js?v=111-balanced"></script></body></html>
+<script src="game.js?v=112-shop"></script></body></html>
