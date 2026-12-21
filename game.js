@@ -237,6 +237,21 @@ function asset(id){
 // Stage 02 · café (block_consumer_enemy_v0.8.6.xlsx)
 let stage=1,spills=[],volley=null;
 // The next registered stage is reached through the same intermission shop.
+// Chapter 01. Enemy tuples are [HP, defense, damage]. Spawn pairs are
+// cumulative thresholds for shouter and drunk, with coin as the remainder.
+const storeRounds=[
+ {count:400,xp:1,mid:[.60,.90],late:[.45,.75],adds:[.70,.90],rate:.8,
+  enemy:[50,0,8],drunk:[120,3,8],coin:[70,0,6],
+  boss:{kind:'enemy',name:'고성 진상',hp:700,defense:3,reduction:.05,speed:60}},
+ {count:440,xp:1.2,mid:[.55,.90],late:[.40,.75],adds:[.45,.75],rate:1.1,
+  enemy:[60,1,9],drunk:[145,4,9],coin:[85,0,7],
+  boss:{kind:'drunk',name:'만취 진상',hp:1000,defense:5,reduction:.10,speed:65}},
+ {count:480,xp:1.5,mid:[.50,.80],late:[.35,.65],adds:[.35,.65],rate:1.1,
+  enemy:[70,2,10],drunk:[170,5,10],coin:[100,1,7],
+  boss:{kind:'coin',name:'잔돈 빌런',hp:1500,defense:6,reduction:.10,speed:65}}
+];
+let round=1,store=storeRounds[0],bossClock=0;
+const storeLabel=()=> 'STAGE 1-'+round+'  /  편의점';
 const stages=[
  {name:'편의점',label:'CONVENIENCE STORE',defense:{enemy:0,drunk:3,coin:0,boss:5},bossReduction:.1},
  {name:'카페',label:'CAFE',defense:{enemy:1,hot:0,ice:0,electric:2,boss:3},bossReduction:0},
@@ -274,13 +289,13 @@ function resetShop(){
  if($('shop')?.open)$('shop').close();
 }
 function canShop(){
- return !lab&&ended&&clearing&&!choosing&&!!stages[stage];
+ return !lab&&ended&&clearing&&!choosing&&round<storeRounds.length;
 }
 function showShop(){
  if(!canShop())return;
  keys.clear();
- $('shopStage').textContent='STAGE 0'+stage+'  /  '+stages[stage-1].name+' 완료';
- $('nextStage').textContent='0'+(stage+1)+'. '+stages[stage].name+'로 이동 →';
+ $('shopStage').textContent=storeLabel()+' 완료';
+ $('nextStage').textContent='1-'+(round+1)+'. 편의점으로 이동 →';
  $('shopNote').textContent='구매한 강화는 이번 회차에 유지되며 장비 슬롯을 사용하지 않습니다.';
  const grid=$('upgrades');
  grid.replaceChildren();
@@ -462,22 +477,23 @@ const cafeStats={
 const cafeSpec=type=>cafeStats[type==='hot'||type==='ice'?'drink':type];
 const poolRadius=33;
 const cafeFiles=['coffee_wave','hot_pool','ice_pool','coffee_workstation','order_counter','dessert_showcase','pastry_shelf','floor_a','floor_b','drink','electric'];
-function selectStage(n){
- previousTime=n===1?0:previousTime+time;
- stageKills=n===1?0:kills;
- stageGold=n===1?0:gold;
+function selectStage(n,step=1){
+ round=step;store=storeRounds[round-1];bossClock=0;
+ previousTime=step===1?0:previousTime+time;
+ stageKills=step===1?0:kills;
+ stageGold=step===1?0:gold;
  stage=n;eliteIndex=0;spills=[];volley=null;
  if(lab)return;
  $('openShop').hidden=true;
  const current=stages[n-1];
- $('stageName').textContent='0'+n+'. '+current.name;
- $('stageLabel').textContent='BLOCK CONSUMER / STAGE 0'+n+' / '+current.label;
- document.title='진상퇴치반 | STAGE 0'+n;
+ $('stageName').textContent=n+'-'+round+' '+current.name;
+ $('stageLabel').textContent='CHAPTER 0'+n+' / '+current.label+' / '+round+' OF 3';
+ document.title='진상퇴치반 | '+storeLabel();
 }
 function enterNextStage(){
  if(!canShop()||!$('shop').open)return;
  $('shop').close();
- selectStage(stage+1);
+ selectStage(stage,round+1);
  resetClock();
  drops=[];enemies=[];shots=[];effects=[];projectiles=[];zones=[];flying=[];cooldowns={};
  time=spawned=0;bossSpawned=clearing=choosing=ended=paused=false;
@@ -697,9 +713,10 @@ let loadoutDirty=true,opening=!lab,countdown=0;
 function showTitle(visible){
  opening=visible;
  document.body.classList.toggle('opening',visible);
- document.title=visible?'진상퇴치반':'진상퇴치반 | STAGE 01';
+ document.title=visible?'진상퇴치반':'진상퇴치반 | '+storeLabel();
  document.querySelector('main').hidden=visible;
  $('intro').hidden=!visible;
+ $('chapterMap').hidden=true;
  countdown=0;
  $('countdown').hidden=true;
 }
@@ -720,12 +737,49 @@ function startCountdown(){
  $('countdown').hidden=false;
  resetClock();
 }
-if(!lab)$('startGame').onclick=chooseStarter;
+const chapterPins=[
+ ['편의점','convenience',25.8,20.6],
+ ['카페','cafe',86,20.6],
+ ['마트','mart',23,64],
+ ['길거리','shopping_street',85,64],
+ ['호텔','hotel',54.5,30]
+];
+let chapterCleared=false;
+try{chapterCleared=localStorage.getItem('block-consumer.clear.1')==='yes'}catch{}
+function showMap(){
+ keys.clear();
+ $('intro').hidden=true;
+ $('chapterMap').hidden=false;
+ document.title='진상퇴치반 | 챕터 선택';
+ $('markers').replaceChildren();
+ chapterPins.forEach(([name,file,x,y],i)=>{
+  const n=i+1,num=String(n).padStart(2,'0');
+  const pin=document.createElement('button');
+  pin.className='mapPin';pin.value=n;
+  pin.style.left=x+'%';pin.style.top=y+'%';
+  const image='url("assets/chapter_map/chapter_'+num+'_'+file+'.png")';
+  pin.disabled=n>1;
+  const badge=pin.disabled?'lock':chapterCleared?'clear':'new';
+  pin.setAttribute('aria-label','챕터 '+n+' '+name+(pin.disabled?' 잠김':''));
+  pin.innerHTML='<b>Chapter'+n+'</b><span>'+name+'</span><i></i><img alt="" src="assets/chapter_map/icon_'+badge+'.png">';
+  pin.querySelector('i').style.backgroundImage=image;
+  if(!pin.disabled)pin.onclick=chooseStarter;
+  $('markers').append(pin);
+ });
+ $('markers').firstElementChild.focus({preventScroll:true});
+}
+if(!lab){
+ $('chapterEnd').onclose=()=>finish();
+ $('startGame').onclick=showMap;
+ $('mapBack').onclick=()=>{showTitle(true);$('startGame').focus()};
+
+}
 function reset(){resetShop();loadoutDirty=true;selectStage(1);consumed.clear();if($('combos')?.open)$('combos').close();drops=[];xp=0;level=1;gold=0;need=xpRequired(level);choosing=false;levels=lab?lab.loadout():{};supportLevels={};cooldowns={};projectiles=[];zones=[];$('choices').hidden=true;p={x:480,y:470,r:16,hp:maxHealth(),shield:0,shieldTimer:0,charge:0,inv:0,dir:'player'};enemies=[];flying=[];effects=[];shots=[];time=0;spawned=0;clearing=false;attack=0;kills=0;paused=false;ended=false;weapon='fist';bossSpawned=false;keys.clear();$('overlay').hidden=true;if(!lab)showTitle(true)}reset();
 $('again').onclick=()=>{
- const retry=!lab&&!canShop();
+ const complete=!lab&&clearing&&!canShop(),retry=!lab&&!clearing;
  reset();
- if(retry)chooseStarter();
+ if(complete)showMap();
+ else if(retry)chooseStarter();
 };
 if(!lab){
  $('openShop').onclick=showShop;
@@ -801,9 +855,9 @@ function separateBoss(){
 function normalEnemyType(seconds,roll=Math.random()){
  if(stage===3)return martType(seconds,roll);
  if(stage===2)return cafeType(seconds,roll);
- if(seconds<20)return 'enemy';
- if(seconds<60)return roll<.60?'enemy':roll<.90?'drunk':'coin';
- return roll<.45?'enemy':roll<.75?'drunk':'coin';
+ if(!bossSpawned&&seconds<20)return 'enemy';
+ const [first,second]=bossSpawned?store.adds:seconds<60?store.mid:store.late;
+ return roll<first?'enemy':roll<second?'drunk':'coin';
 }
 function spawnEnemy(boss=false,variant){
  const type=variant||(boss?'boss':normalEnemyType(time));
@@ -817,14 +871,17 @@ function spawnEnemy(boss=false,variant){
   if(dist({x,y},p)>180)break;
   if(i===29)return false;
  }
- const hp=mart?mart.hp:stage===2?cafeSpec(type).hp:{enemy:50,drunk:120,coin:70,boss:1000}[type];
+ const leader=stage===1&&boss?(lab?storeRounds[1]:store).boss:null;
+ const unit=stage===1&&!boss?store[type]:null;
+ const hp=leader?.hp??unit?.[0]??mart?.hp??cafeSpec(type).hp;
  const rules=stages[stage-1];
  enemies.push({x,y,r,hp,max:hp,type,
-  defense:rules.defense[type]??0,damageReduction:boss?rules.bossReduction:0,
-  bossReinforcement:bossSpawned&&!boss,speed:mart?mart.speed:stage===2?cafeSpec(type).speed:{enemy:80,drunk:48,coin:65,boss:65}[type],phase:"move",aim:0,nextThrow:boss?time+(stage===2?6:bossThrow.period):Infinity,normalThrows:0});return true}
+  defense:leader?.defense??unit?.[1]??rules.defense[type]??0,damageReduction:leader?.reduction??(boss?rules.bossReduction:0),
+  damage:unit?.[2],leader:leader?.kind,spawnTime:time,summons:0,
+  bossReinforcement:bossSpawned&&!boss,speed:leader?leader.speed:mart?mart.speed:stage===2?cafeSpec(type).speed:{enemy:80,drunk:48,coin:65,boss:65}[type],phase:"move",aim:0,nextThrow:boss?time+(stage===2?6:bossThrow.period):Infinity,normalThrows:0});return true}
 const dropSizes={xp:16,gold:18,first_aid:30,magnet:30,energy_drink:30};
 function dropLoot(e,rewardOnly=false){
- if(lab)return;
+ if(lab||e.unrewarded)return;
  if(e.type==='elite_enemy'){
   drops.push({x:e.x,y:e.y,kind:'xp',amount:5},{x:e.x+(e.x>W-42?-22:22),y:e.y,kind:'gold',amount:10});
   if(!rewardOnly){
@@ -848,7 +905,7 @@ function pullRewards(){
 }
 function checkLevelUp(){
  if(choosing||xp<need)return;
- xp-=need;
+ xp=Math.round((xp-need)*10)/10;
  level++;
  need=xpRequired(level);
  showChoices();
@@ -867,7 +924,7 @@ function collectLoot(dt){
   d.dead=true;
   playCue(d.kind);
   switch(d.kind){
-   case 'xp': xp+=(d.amount||1)*(stage===3?1.5:stage);break;
+   case 'xp': xp=Math.round((xp+(d.amount||1)*(stage===1?store.xp:stage===3?1.5:2))*10)/10;break;
    case 'gold': gold+=d.amount||1;break;
    case 'first_aid': p.hp=Math.min(maxHealth(),p.hp+maxHealth()*.2);break;
    case 'energy_drink': p.charge=Math.min(100,p.charge+10);break;
@@ -1187,7 +1244,7 @@ function hit(e,damage,source){
  effects.push({x:e.x,y:e.y,t:.35,text:crit?'CRITICAL!':String(Math.round(dealt)),color:crit?'#ffb329':'#fff'});
  if(e.hp>1e-9)return;
  e.dead=true;kills++;
- if(!fromUltimate)p.charge=Math.min(100,Math.round((p.charge+1+supportValue('battery'))*10)/10);
+ if(!fromUltimate&&!e.unrewarded)p.charge=Math.min(100,Math.round((p.charge+1+supportValue('battery'))*10)/10);
  if(e.type==='boss'){clearStage(e);return}
  dropLoot(e);
  if(crit||(direct&&!e.critImmune)){
@@ -1250,10 +1307,10 @@ function finish(){
  ended=true;choosing=false;keys.clear();
  $('choices').hidden=true;
  $('overlay').hidden=false;
- $('result').textContent=clearing?(stage===stages.length?'모든 의뢰 완료':'스테이지 클리어'):'게임 오버';
+ $('result').textContent=clearing?(round===storeRounds.length?'챕터 1 클리어':'스테이지 클리어'):'게임 오버';
  if(lab)return;
  $('overlay').classList.toggle('lost',!clearing);
- $('resultStage').textContent='STAGE 0'+stage+'  /  '+stages[stage-1].name;
+ $('resultStage').textContent=storeLabel();
  $('resultStats').innerHTML=[
   ['전투 시간',formatTime(time),'누적 '+formatTime(previousTime+time)],
   ['적 제압',(kills-stageKills)+'명','누적 '+kills+'명'],
@@ -1265,7 +1322,7 @@ function finish(){
   return '<li title="'+name+'"><img src="'+icons+k+'.png" alt="'+name+'"><b>'+(combos[k]?'★':lv)+'</b></li>';
  }).join('');
  $('openShop').hidden=!canShop();
- $('again').textContent=canShop()?'시작 화면으로':'다시 도전';
+ $('again').textContent=canShop()?'시작 화면으로':clearing?'챕터 선택으로':'다시 도전';
  (canShop()?$('openShop'):$('again')).focus({preventScroll:true});
 }
 function clearStage(boss){
@@ -1285,8 +1342,8 @@ function clearStage(boss){
 }
 function stageDuration(){return stage===3?240:CONFIG.duration}
 const bossDelay=3;
-function updateSpawns(){
- const count=stage===3?500:CONFIG.enemyCount;
+function updateSpawns(dt=0){
+ const count=stage===1?store.count:stage===3?500:CONFIG.enemyCount;
  if(lab)return lab.populate();
  while(stage===3&&time>=eliteTimes[eliteIndex]){
   if(!spawnEnemy(false,'elite_enemy'))return;
@@ -1304,8 +1361,12 @@ function updateSpawns(){
  if(elapsed<bossDelay)return;
  if(!bossSpawned)bossSpawned=spawnEnemy(true);
  if(!bossSpawned)return;
- const rate=(1+CONFIG.spawnRamp)*count/stageDuration()*CONFIG.bossSpawnRate;
- const extra=Math.floor((elapsed-bossDelay)*rate);
+ if(stage===1){
+  if(round===3&&enemies.some(e=>e.type==='boss'&&e.pattern==='summon'))return;
+  bossClock+=dt;
+ }
+ const rate=stage===1?store.rate:(1+CONFIG.spawnRamp)*count/stageDuration()*CONFIG.bossSpawnRate;
+ const extra=Math.floor((stage===1?bossClock:elapsed-bossDelay)*rate);
  if(spawned<count+extra&&enemies.length<100&&spawnEnemy())spawned++;
 }
 const enemyAttacks={
@@ -1356,12 +1417,91 @@ function updateBossThrows(e,angle){
  if(attack.burst&&phase==='windUp')attack.aim=angle;
  e.throwPose={phase,aim:attack.aim};
 }
+const storePatterns={
+ melee:{range:75,arc:120,wind:1,active:.2,recovery:1.5,damage:18},
+ shout:{range:180,arc:120,wind:1.2,active:.3,recovery:1,damage:22},
+ toss:{range:250,wind:.8,active:.2,recovery:1.5,damage:20},
+ spray:{wind:1,active:0,recovery:1,damage:18},
+ summon:{wind:1.5,active:0,recovery:1}
+};
+function callReinforcements(e){
+ const wave=e.summons++===0?[8,2,2]:[10,5,5];
+ for(const [i,type] of ['enemy','drunk','coin'].entries()){
+  for(let j=0;j<wave[i];j++){
+   if(spawnEnemy(false,type))enemies.at(-1).unrewarded=true;
+  }
+ }
+}
+function updateStoreLeader(e,dt,d,angle){
+ const shouter=e.leader==='enemy';
+ if(e.phase==='move'){
+  e.aim=angle;
+  const age=time-e.spawnTime;
+  if(!shouter&&e.hp<=[1050,450][e.summons])e.pattern='summon';
+  else if(age+1e-9>=(e.nextSpecial??(shouter?5:6))){
+   e.pattern=shouter?'shout':'spray';
+   e.nextSpecial=age+(shouter?7:8);
+  }else{
+   const basic=shouter?'melee':'toss';
+   if(d>storePatterns[basic].range){
+    const step=e.speed*dt*(time<e.slowUntil?1-e.slow:1);
+    move(e,Math.cos(angle)*step,Math.sin(angle)*step);
+    return;
+   }
+   e.pattern=basic;
+  }
+  e.phase='windUp';e.elapsed=0;e.struck=false;
+  return;
+ }
+ const spec=storePatterns[e.pattern];
+ e.elapsed+=dt;
+ const t=e.elapsed+1e-9-spec.wind;
+ if(t<0)return;
+ if(!e.struck){
+  if(shouter){
+   if(t<spec.active&&d<=spec.range&&(!d||Math.cos(angle-e.aim)>=Math.cos(spec.arc*Math.PI/360))){
+    hurt(spec.damage);e.struck=true;
+   }
+  }else{
+   if(e.pattern==='summon')callReinforcements(e);
+   else{
+    const spray=e.pattern==='spray',speed=spray?220:260;
+    for(let i=0;i<(spray?12:3);i++){
+     const a=e.aim+(spray?i*Math.PI/6:(i-1)*Math.PI/12);
+     shots.push({kind:'bossCoin',x:e.x,y:e.y,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,
+      damage:spec.damage,r:6,age:0,t:3});
+    }
+   }
+   e.struck=true;
+  }
+ }
+ if(t>=spec.active+spec.recovery){e.phase='move';e.pattern=null}
+ else e.phase=t<spec.active?'attack':'recovery';
+}
+function drawStoreWarning(){
+ const e=enemies.find(e=>e.pattern&&e.phase==='windUp'&&!e.dead);
+ if(!e)return;
+ ctx.save();
+ if(e.pattern==='shout'){
+  ctx.fillStyle='#ff594440';ctx.strokeStyle='#ff6546';ctx.lineWidth=2;
+  ctx.beginPath();ctx.moveTo(e.x,e.y);ctx.arc(e.x,e.y,180,e.aim-Math.PI/3,e.aim+Math.PI/3);
+  ctx.closePath();ctx.fill();ctx.stroke();
+ }else if(e.pattern==='spray'||e.pattern==='summon'){
+  ctx.textAlign='center';ctx.font='bold 16px system-ui';
+  ctx.fillStyle='#ffde78';ctx.strokeStyle='#302131';ctx.lineWidth=4;
+  const label=e.pattern==='spray'?'잔돈 살포':'진상 증원';
+  const x=clamp(e.x,45,W-45);
+  ctx.strokeText(label,x,e.y-86);ctx.fillText(label,x,e.y-86);
+ }
+ ctx.restore();
+}
 function updateEnemy(e,dt){
  if(e.dead||e.stun>time)return;
  const spec=stage===3?martStats[e.type]:stage===2?cafeSpec(e.type):enemyAttacks[e.type],d=dist(e,p);
  const angle=Math.atan2(p.y-e.y,p.x-e.x);
  if(stage===3&&martAction(e,spec,dt,d,angle))return;
  if(e.type==='boss'){
+  if(e.leader&&e.leader!=='drunk')return updateStoreLeader(e,dt,d,angle);
   if(stage===1)updateBossThrows(e,angle);
   else{
    if(e.specialUntil>time)return;
@@ -1413,11 +1553,11 @@ function updateEnemy(e,dt){
  if(e.type==='coin'){
   for(const offset of [-.22,0,.22]){
    const a=e.aim+offset;
-   shots.push({x:e.x,y:e.y,vx:Math.cos(a)*220,vy:Math.sin(a)*220,t:2,damage:6,r:5,age:0});
+   shots.push({x:e.x,y:e.y,vx:Math.cos(a)*220,vy:Math.sin(a)*220,t:2,damage:e.damage,r:5,age:0});
   }
   e.struck=true;
  }else if(d<=spec.range&&(!d||Math.cos(angle-e.aim)>=Math.cos(spec.arc*Math.PI/360))){
-  hurt(spec.damage);
+  hurt(e.damage??spec.damage);
   e.struck=true;
  }
 }
@@ -1425,7 +1565,7 @@ const poseColumn={move:0,windUp:1,attack:2,recovery:3};
 function drawEnemy(e,size,fallback){
  if(stage===3&&e.type!=='elite_enemy')return drawMartActor(e,size);
  if(stage===2&&e.type!=='enemy')return drawCafeActor(e,size);
- const kind=e.type==='elite_enemy'?'enemy':e.type==='boss'?'drunk':e.type;
+ const kind=e.type==='elite_enemy'?'enemy':e.type==='boss'?(e.leader||'drunk'):e.type;
  const sheet=asset(kind+'_motion');
  if(!sheet)return sprite(fallback,e.x-size/2,e.y-size+e.r,size,size,'#b9574c');
  const pose=e.throwPose&&(e.throwPose.phase==='attack'||e.phase==='move'||e.phase==='recovery')?e.throwPose:e;
@@ -1446,7 +1586,12 @@ function update(dt){
   effects.forEach(e=>e.t-=dt);
   effects=effects.filter(e=>e.t>0);
   if(!choosing&&!drops.some(d=>d.pulled)){
-   finish();
+   if(!lab&&round===storeRounds.length){
+    chapterCleared=true;
+    try{localStorage.setItem('block-consumer.clear.1','yes')}catch{}
+    ended=true;
+    $('chapterEnd').showModal();
+   }else finish();
   }
   return;
  }
@@ -1458,7 +1603,7 @@ function update(dt){
  }
  if(stage===2)updateCafeHazards();
  const speed=CONFIG.speed*(p.chillUntil>time?0.8:1)*(1+supportValue('sneakers')/100);
- p.swing=Math.max(0,(p.swing||0)-dt);p.inv-=dt;let dx=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft')),dy=Number(keys.has('s')||keys.has('arrowdown'))-Number(keys.has('w')||keys.has('arrowup'));if(dx||dy){p.dir=Math.abs(dx)>Math.abs(dy)?dx>0?'right':'left':dy>0?'player':'back';let n=Math.hypot(dx,dy);move(p,dx/n*speed*dt,dy/n*speed*dt)}updateSpawns();
+ p.swing=Math.max(0,(p.swing||0)-dt);p.inv-=dt;let dx=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft')),dy=Number(keys.has('s')||keys.has('arrowdown'))-Number(keys.has('w')||keys.has('arrowup'));if(dx||dy){p.dir=Math.abs(dx)>Math.abs(dy)?dx>0?'right':'left':dy>0?'player':'back';let n=Math.hypot(dx,dy);move(p,dx/n*speed*dt,dy/n*speed*dt)}updateSpawns(dt);
 for(const e of enemies)updateEnemy(e,dt);
 separateCrowd(dt);
 separateBoss();
@@ -1481,7 +1626,7 @@ for(const s of shots){
   const target=enemies.find(e=>!e.dead&&!e.invulnerable&&dist(s,e)<e.r+s.r);
   if(target){hit(target,s.damage,'reflection');s.t=0}
  }else if(dist(s,p)<p.r+s.r){
-  if(s.kind!=='bottle'&&supportLevels.pot_lid&&Math.random()<supportValue('pot_lid')/100){
+  if(s.kind!=='bottle'&&s.kind!=='bossCoin'&&supportLevels.pot_lid&&Math.random()<supportValue('pot_lid')/100){
    s.reflected=true;s.vx*=-1;s.vy*=-1;s.t=2;
   }else{if(hurt(s.damage)&&stage===2)inflict(s.kind);s.t=0}
  }
@@ -1815,6 +1960,7 @@ function draw(){
  drawBackground();
  if(stage===2)drawCafeHazards();
  if(stage===3)drawLanes();
+ if(stage===1&&bossSpawned)drawStoreWarning();
  drawGroundZones();drawLoot();let actors=[...enemies,...flying,p].sort((a,b)=>a.y-b.y);for(const e of actors){let is=e===p,id=is?p.dir:e.type==='boss'?'drunk':e.type;if(is&&!asset(id))id='player';if(is&&p.swing>0)id=p.dir==='left'?'player_attack_left':'player_attack_right';if(!is&&e.type==='enemy')id=p.x<e.x?'shouter_left':'shouter_right';let size=actorSize(e.type);ctx.globalAlpha=is&&p.inv>0&&Math.floor(p.inv*15)%2?.45:1;if(is&&p.feedback&&time-p.feedback.at<.12)ctx.globalAlpha=1;if(is)drawPlayer(id,e.x-size/2,e.y-size+e.r,size);else drawEnemy(e,size,id);ctx.globalAlpha=1;if(!is&&!e.dead&&!e.invulnerable){ctx.fillStyle='#30383a';ctx.fillRect(e.x-17,e.y+e.r-size-9,34,4);ctx.fillStyle='#ee795c';ctx.fillRect(e.x-17,e.y+e.r-size-9,34*e.hp/e.max,4)}}
 drawZoneThrows();
 if(levels.reflect_top)for(let i=0;i<combos.reflect_top.count;i++){
@@ -1866,7 +2012,7 @@ for(const s of shots){
   ctx.restore();
   continue;
  }
- ctx.fillStyle=s.reflected?'#89ffdf':'#e9bc4d';ctx.beginPath();ctx.arc(s.x,s.y,5,0,7);ctx.fill()}if(stage===2)drawCafeEffects();drawUltimate();for(const e of effects){if(e.kind==='bolt'){drawBolt(e);continue}if(e.kind==='sweep'){if(rangeToggle.checked)drawSweep(e);continue}if(e.kind==='sound_wave'){drawWave(e);continue}ctx.strokeStyle='#fff0a0';ctx.fillStyle=e.color||'#fff';if(e.r){ctx.beginPath();ctx.arc(e.x,e.y,e.r,0,7);ctx.stroke()}else{if(asset('impact')&&e.t>.22)ctx.drawImage(asset('impact'),e.x-24,e.y-40,48,48);ctx.font='bold 15px sans-serif';ctx.fillText(e.text,e.x-15,e.y-28-(.35-e.t)*40)}}drawHitFeedback();
+ ctx.fillStyle=s.reflected?'#89ffdf':'#e9bc4d';ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,7);ctx.fill()}if(stage===2)drawCafeEffects();drawUltimate();for(const e of effects){if(e.kind==='bolt'){drawBolt(e);continue}if(e.kind==='sweep'){if(rangeToggle.checked)drawSweep(e);continue}if(e.kind==='sound_wave'){drawWave(e);continue}ctx.strokeStyle='#fff0a0';ctx.fillStyle=e.color||'#fff';if(e.r){ctx.beginPath();ctx.arc(e.x,e.y,e.r,0,7);ctx.stroke()}else{if(asset('impact')&&e.t>.22)ctx.drawImage(asset('impact'),e.x-24,e.y-40,48,48);ctx.font='bold 15px sans-serif';ctx.fillText(e.text,e.x-15,e.y-28-(.35-e.t)*40)}}drawHitFeedback();
  const charged=p.charge>=100;
  const meter=$('charge');
  if(charged&&!meter.classList.contains('charged'))tone(650,1100,.18,.09);
@@ -1910,6 +2056,10 @@ function updateBossMeter(){
  const meter=$('bossMeter');
  if(meter.hidden!==!boss)meter.hidden=!boss;
  if(!boss)return;
+ if(boss.leader&&!lab){
+  const label=meter.querySelector('b'),name='BOSS · '+store.boss.name;
+  if(label.textContent!==name)label.textContent=name;
+ }
  const bar=$('bossHp');
  if(bar.max!==boss.max)bar.max=boss.max;
  if(bar.value!==boss.hp)bar.value=boss.hp;
@@ -1990,10 +2140,20 @@ rangeToggle.onchange=()=>{
  try{localStorage.setItem('block-consumer.ranges',rangeToggle.checked?'on':'off')}catch{}
 };
 
+function configureMenu(title){
+ pauseMenu.classList.toggle('titleOptions',title);
+ $('pauseTitle').textContent=title?'옵션':'일시정지';
+ $('resume').innerHTML=title?'닫기 <kbd>Esc</kbd>':'계속하기 <kbd>Esc</kbd>';
+}
+if(!lab)$('titleOptions').onclick=()=>{
+ configureMenu(true);
+ pauseMenu.showModal();
+};
 function pauseBattle(){
  if(opening||paused||ended||clearing||choosing||$('combos').open||!ready)return;
+ configureMenu(false);
  paused=true;keys.clear();resetClock();
- $('pauseStage').textContent=lab?'조합 무기 테스트':'STAGE 0'+stage+'  /  '+stages[stage-1].name;
+ $('pauseStage').textContent=lab?'조합 무기 테스트':storeLabel();
  $('pauseStats').textContent='Lv.'+level+'　·　HP '+Math.ceil(p.hp)+' / '+maxHealth()+'　·　'+kills+'명 제압';
  pauseMenu.showModal();syncMusic();
 }
@@ -2008,8 +2168,12 @@ if(!lab){
  $('pauseButton').onclick=pauseBattle;
 }
 addEventListener('keydown',e=>{
- if($('shop')?.open)return;
- if(opening){if(e.repeat)e.preventDefault();return}
+ if($('shop')?.open||$('chapterEnd')?.open)return;
+ if(opening){
+  if(!pauseMenu.open&&!$('chapterMap').hidden&&e.code==='Escape')$('mapBack').click();
+  if(e.repeat)e.preventDefault();
+  return;
+ }
  if(e.code==='F2'){
   e.preventDefault();
   if(!e.repeat)toggleFrameStats();
