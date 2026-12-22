@@ -251,7 +251,20 @@ const storeRounds=[
   boss:{kind:'coin',name:'잔돈 빌런',hp:1500,defense:6,reduction:.10,speed:65}}
 ];
 let round=1,store=storeRounds[0],bossClock=0;
-const storeLabel=()=> 'STAGE 1-'+round+'  /  편의점';
+const chapterRounds=n=>[storeRounds,cafeRounds][n-1];
+const storeLabel=()=> 'STAGE '+stage+'-'+round+'  /  '+stages[stage-1].name;
+// Cumulative thresholds for shouter, hot, ice, then electric.
+const cafeRounds=[
+ {count:400,xp:2,rate:.8,mid:[.6,.75,.9],late:[.45,.6,.75],adds:[.6,.8,.9],
+  enemy:[75,1,9],drink:[100,0,8],electric:[120,2,4],
+  boss:{kind:'rage',name:'분노 빌런',hp:1100,defense:4,reduction:.05,speed:70}},
+ {count:440,xp:2.4,rate:1,mid:[.55,.7,.85],late:[.4,.575,.75],adds:[.5,.65,.8],
+  enemy:[90,2,10],drink:[120,1,9],electric:[145,3,4],
+  boss:{kind:'electric',name:'전기 빌런',hp:1500,defense:5,reduction:.05,speed:80}},
+ {count:480,xp:3,rate:1.1,mid:[.5,.65,.8],late:[.35,.525,.7],adds:[.45,.6,.75],
+  enemy:[105,3,11],drink:[140,2,10],electric:[170,4,5],
+  boss:{kind:'drink',name:'음료 빌런',hp:1900,defense:3,reduction:0,speed:64}}
+];
 const stages=[
  {name:'편의점',label:'CONVENIENCE STORE',defense:{enemy:0,drunk:3,coin:0,boss:5},bossReduction:.1},
  {name:'카페',label:'CAFE',defense:{enemy:1,hot:0,ice:0,electric:2,boss:3},bossReduction:0},
@@ -295,7 +308,7 @@ function resetShop(){
  if($('shop')?.open)$('shop').close();
 }
 function canShop(){
- return !lab&&ended&&clearing&&!choosing&&round<storeRounds.length;
+ return !lab&&ended&&clearing&&!choosing&&round<chapterRounds(stage).length;
 }
 function showShop(){
  if(!canShop())return;
@@ -478,16 +491,16 @@ function drawLanes(){
 }
 
 const cafeStats={
- enemy:{hp:75,speed:80,wind:.5,active:.1,recovery:1,range:46,arc:70,damage:9},
- drink:{hp:100,speed:60,wind:1,active:.1,recovery:2.5,range:190,damage:8},
- electric:{hp:120,speed:72,attackSpeedRatio:.75,wind:.7,active:2,recovery:1.5,range:80,damage:4},
- boss:{hp:1300,speed:64,wind:.8,active:.2,recovery:1.5,range:220,damage:18}
+ enemy:{speed:80,wind:.5,active:.1,recovery:1,range:46,arc:70,damage:9},
+ drink:{speed:60,wind:1,active:.1,recovery:2.5,range:190,damage:8},
+ electric:{speed:72,attackSpeedRatio:.75,wind:.7,active:2,recovery:1.5,range:80,damage:4},
+ boss:{wind:.8,active:.2,recovery:1.5,range:220,damage:18}
 };
 const cafeSpec=type=>cafeStats[type==='hot'||type==='ice'?'drink':type];
 const poolRadius=33;
 const cafeFiles=['coffee_wave','hot_pool','ice_pool','coffee_workstation','order_counter','dessert_showcase','pastry_shelf','floor_a','floor_b','drink','electric'];
 function selectStage(n,step=1){
- round=step;store=storeRounds[round-1];bossClock=0;
+ round=step;store=chapterRounds(n)[round-1];bossClock=0;
  previousTime=step===1?0:previousTime+time;
  stageKills=step===1?0:kills;
  stageGold=step===1?0:gold;
@@ -510,9 +523,9 @@ function enterNextStage(){
  p={x:W/2,y:470,r:16,hp:maxHealth(),shield:p.shield,shieldTimer:p.shieldTimer,charge:p.charge,inv:0,dir:'player'};
 }
 function cafeType(seconds,roll){
- if(seconds<20)return 'enemy';
- if(seconds<60)return roll<.6?'enemy':roll<.75?'hot':roll<.9?'ice':'electric';
- return roll<.45?'enemy':roll<.6?'hot':roll<.75?'ice':'electric';
+ if(!bossSpawned&&seconds<20)return 'enemy';
+ const [a,b,c]=bossSpawned?store.adds:seconds<60?store.mid:store.late;
+ return roll<a?'enemy':roll<b?'hot':roll<c?'ice':'electric';
 }
 function interruptChannel(e){
  if(e.phase==='eat'||e.phase==='vanish'){e.phase='move';e.elapsed=0}
@@ -522,9 +535,12 @@ function interruptChannel(e){
  }
 }
 function inflict(kind){
- if(kind==='hot'){
-  if(!(p.burnUntil>time))p.burnTick=time+1;
-  p.burnUntil=time+2;
+ if(kind==='hot'||kind==='fire'){
+  const fire=kind==='fire';
+  if(!fire&&p.burnUntil>time&&p.burnDamage===3)return;
+  if(!(p.burnUntil>time)||p.burnDamage!==(fire?3:2))p.burnTick=time+1;
+  p.burnDamage=fire?3:2;
+  p.burnUntil=time+(fire?3:2);
  }else if(kind==='ice')p.chillUntil=time+2;
 }
 function updateCafeHazards(){
@@ -539,7 +555,7 @@ function updateCafeHazards(){
  spills=spills.filter(s=>s.end>time);
  for(const s of spills)if(dist(s,p)<=poolRadius+p.r)inflict(s.kind);
  if(p.burnTick<=p.burnUntil+1e-8&&p.burnTick<=time+1e-8){
-  applyDamage(2);p.burnTick+=1;
+  applyDamage(p.burnDamage);p.burnTick+=1;
  }
 }
 function startVolley(e){
@@ -561,7 +577,7 @@ function startVolley(e){
 function fireCafeShot(e,spec){
  const wave=e.type==='boss',speed=wave?145:180;
  shots.push({kind:wave?'wave':e.type,x:e.x,y:e.y,vx:Math.cos(e.aim)*speed,vy:Math.sin(e.aim)*speed,
-  aim:e.aim,damage:spec.damage,r:wave?5:8,t:wave?2.5:2,age:0});
+  aim:e.aim,damage:e.damage??spec.damage,r:wave?5:8,t:wave?2.5:2,age:0});
 }
 function waveTouches(s){
  const dx=p.x-s.x,dy=p.y-s.y,c=Math.cos(s.aim),v=Math.sin(s.aim);
@@ -583,7 +599,7 @@ function paintCafe(ctx){
  ctx.fillStyle='#633b32';ctx.fillRect(0,0,W,playTop);
  ctx.fillStyle='#dbac75';ctx.fillRect(0,playTop-5,W,5);
  const props=[['pastry_shelf',6,110,126],['coffee_workstation',118,157,120],['dessert_showcase',278,165,109],
- ['order_counter',445,155,113],['dessert_showcase',602,135,89],['pastry_shelf',740,106,122],['pastry_shelf',848,106,122]];
+ ['order_counter',445,155,113],['dessert_showcase',602,135,89],['pastry_shelf',740,106,122],['pastry_shelf',848,106,122],['coffee_workstation',960,188,141]];
  for(const [id,x,w,h] of props)sprite('cafe_'+id,x,playTop-h,w,h,'#996547',ctx);
  ctx.restore();
 }
@@ -595,11 +611,13 @@ function drawCafeHazards(){
   if(im)ctx.drawImage(im,s.x-r,s.y-r,2*r,2*r);
   else disc(s.x,s.y,r,drinkColor(s.kind)+'88',drinkColor(s.kind));
  }
- for(const e of enemies)if(e.type==='electric'&&!e.dead&&!e.invulnerable&&['windUp','attack'].includes(e.phase)){
+ for(const e of enemies)if(isElectric(e)&&!e.dead&&!e.invulnerable&&['windUp','attack'].includes(e.phase)){
 
+  if(e.pattern==='cross'){drawCross(e);continue}
   if(e.phase==='attack'){
    const a=e.elapsed*12;
    ctx.save();ctx.translate(e.x,e.y-26);ctx.rotate(a);
+   if(e.type==='boss')ctx.scale(1.55,1.55);
    ctx.strokeStyle='#352b41';ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(54,0);ctx.stroke();
    ctx.fillStyle='#fff2dc';ctx.fillRect(46,-6,24,12);ctx.strokeRect(46,-6,24,12);
    ctx.fillStyle='#493850';for(let j=0;j<3;j++)ctx.fillRect(49+j*7,-2,4,4);
@@ -609,7 +627,7 @@ function drawCafeHazards(){
  ctx.restore();
 }
 function drawCafeActor(e,size){
- const kind=e.type==='electric'?'electric':'drink',sheet=asset('cafe_'+kind);
+ const kind=isElectric(e)?'electric':'drink',sheet=asset('cafe_'+kind);
  if(!sheet)return sprite('drunk',e.x-size/2,e.y-size+e.r,size,size,'#973c37');
  const row=Math.abs(Math.cos(e.aim))>Math.abs(Math.sin(e.aim))?(Math.cos(e.aim)<0?2:3):(Math.sin(e.aim)<0?1:0);
  const col=e.specialUntil>time?2:poseColumn[e.phase],w=sheet.width/4,h=sheet.height/4;
@@ -758,8 +776,13 @@ const chapterPins=[
  ['길거리','shopping_street',85,64],
  ['호텔','hotel',54.5,30]
 ];
-let chapterCleared=false;
-try{chapterCleared=localStorage.getItem('block-consumer.clear.1')==='yes'}catch{}
+// Add a chapter here only when its enemies and bosses ship.
+const releasedChapters=new Set([1,2]);
+const clearedChapters=new Set();
+for(let n=1;n<=chapterPins.length;n++){
+ try{if(localStorage.getItem('block-consumer.clear.'+n)==='yes')clearedChapters.add(n)}catch{}
+}
+const originalEnd=$('chapterEnd')?.querySelector('p').textContent;
 function showMap(){
  keys.clear();
  $('intro').hidden=true;
@@ -772,12 +795,15 @@ function showMap(){
   pin.className='mapPin';pin.value=n;
   pin.style.left=x+'%';pin.style.top=y+'%';
   const image='url("assets/chapter_map/chapter_'+num+'_'+file+'.png")';
-  pin.disabled=n>1;
-  const badge=pin.disabled?'lock':chapterCleared?'clear':'new';
+  const available=releasedChapters.has(n)&&!!chapterRounds(n)?.length;
+  const unlocked=chapterPins.slice(0,i).every((_,j)=>clearedChapters.has(j+1));
+  pin.disabled=!available||!unlocked;
+  if(pin.disabled)pin.title=available?'이전 챕터를 클리어하면 열립니다.':'준비 중입니다.';
+  const badge=pin.disabled?'lock':clearedChapters.has(n)?'clear':'new';
   pin.setAttribute('aria-label','챕터 '+n+' '+name+(pin.disabled?' 잠김':''));
   pin.innerHTML='<b>Chapter'+n+'</b><span>'+name+'</span><i></i><img alt="" src="assets/chapter_map/icon_'+badge+'.png">';
   pin.querySelector('i').style.backgroundImage=image;
-  if(!pin.disabled)pin.onclick=chooseStarter;
+  if(!pin.disabled)pin.onclick=()=>{selectStage(n);chooseStarter()};
   $('markers').append(pin);
  });
  $('markers').firstElementChild.focus({preventScroll:true});
@@ -788,11 +814,11 @@ if(!lab){
  $('mapBack').onclick=()=>{showTitle(true);$('startGame').focus()};
 
 }
-function reset(){resetShop();loadoutDirty=true;selectStage(1);consumed.clear();if($('combos')?.open)$('combos').close();drops=[];xp=0;level=1;gold=0;need=xpRequired(level);choosing=false;levels=lab?lab.loadout():{};supportLevels={};cooldowns={};projectiles=[];zones=[];$('choices').hidden=true;p={x:W/2,y:470,r:16,hp:maxHealth(),shield:0,shieldTimer:0,charge:0,inv:0,dir:'player'};enemies=[];flying=[];effects=[];shots=[];time=0;spawned=0;clearing=false;attack=0;kills=0;paused=false;ended=false;weapon='fist';bossSpawned=false;keys.clear();$('overlay').hidden=true;if(!lab)showTitle(true)}reset();
+function reset(chapter=1){resetShop();loadoutDirty=true;selectStage(chapter);consumed.clear();if($('combos')?.open)$('combos').close();drops=[];xp=0;level=1;gold=0;need=xpRequired(level);choosing=false;levels=lab?lab.loadout():{};supportLevels={};cooldowns={};projectiles=[];zones=[];$('choices').hidden=true;p={x:W/2,y:470,r:16,hp:maxHealth(),shield:0,shieldTimer:0,charge:0,inv:0,dir:'player'};enemies=[];flying=[];effects=[];shots=[];time=0;spawned=0;clearing=false;attack=0;kills=0;paused=false;ended=false;weapon='fist';bossSpawned=false;keys.clear();$('overlay').hidden=true;if(!lab)showTitle(true)}reset();
 $('again').onclick=()=>{
  if(canShop()){showShop();return}
  const complete=!lab&&clearing,retry=!lab&&!clearing;
- reset();
+ reset(retry?stage:1);
  if(complete)showMap();
  else if(retry)chooseStarter();
 };
@@ -886,9 +912,9 @@ function spawnEnemy(boss=false,variant){
   if(dist({x,y},p)>180)break;
   if(i===29)return false;
  }
- const leader=stage===1&&boss?(lab?storeRounds[1]:store).boss:null;
- const unit=stage===1&&!boss?store[type]:null;
- const hp=leader?.hp??unit?.[0]??mart?.hp??cafeSpec(type).hp;
+ const leader=stage!==3&&boss?(lab?storeRounds[1]:store).boss:null;
+ const unit=stage!==3&&!boss?store[type==='hot'||type==='ice'?'drink':type]:null;
+ const hp=leader?.hp??unit?.[0]??mart?.hp;
  const rules=stages[stage-1];
  enemies.push({x,y,r,hp,max:hp,type,
   defense:leader?.defense??unit?.[1]??rules.defense[type]??0,damageReduction:leader?.reduction??(boss?rules.bossReduction:0),
@@ -939,7 +965,7 @@ function collectLoot(dt){
   d.dead=true;
   playCue(d.kind);
   switch(d.kind){
-   case 'xp': xp=Math.round((xp+(d.amount||1)*(stage===1?store.xp:stage===3?1.5:2))*10)/10;break;
+   case 'xp': xp=Math.round((xp+(d.amount||1)*(stage===3?1.5:store.xp))*10)/10;break;
    case 'gold': gold+=d.amount||1;break;
    case 'first_aid': p.hp=Math.min(maxHealth(),p.hp+maxHealth()*.2);break;
    case 'energy_drink': p.charge=Math.min(100,p.charge+10);break;
@@ -1322,7 +1348,7 @@ function finish(){
  ended=true;choosing=false;keys.clear();
  $('choices').hidden=true;
  $('overlay').hidden=false;
- $('result').textContent=clearing?(round===storeRounds.length?'챕터 1 클리어':'스테이지 클리어'):'게임 오버';
+ $('result').textContent=clearing?(round===chapterRounds(stage).length?'챕터 '+stage+' 클리어':'스테이지 클리어'):'게임 오버';
  if(lab)return;
  $('overlay').classList.toggle('lost',!clearing);
  $('resultStage').textContent=storeLabel();
@@ -1357,7 +1383,7 @@ function clearStage(boss){
 function stageDuration(){return stage===3?240:CONFIG.duration}
 const bossDelay=3;
 function updateSpawns(dt=0){
- const count=stage===1?store.count:stage===3?500:CONFIG.enemyCount;
+ const count=stage===3?500:store.count;
  if(lab)return lab.populate();
  while(stage===3&&time>=eliteTimes[eliteIndex]){
   if(!spawnEnemy(false,'elite_enemy'))return;
@@ -1379,7 +1405,7 @@ function updateSpawns(dt=0){
   if(round===3&&enemies.some(e=>e.type==='boss'&&e.pattern==='summon'))return;
   bossClock+=dt;
  }
- const rate=stage===1?store.rate:(1+CONFIG.spawnRamp)*count/stageDuration()*CONFIG.bossSpawnRate;
+ const rate=stage!==3?store.rate:(1+CONFIG.spawnRamp)*count/stageDuration()*CONFIG.bossSpawnRate;
  const extra=Math.floor((stage===1?bossClock:elapsed-bossDelay)*rate);
  if(spawned<count+extra&&enemies.length<100&&spawnEnemy())spawned++;
 }
@@ -1446,18 +1472,26 @@ function callReinforcements(e){
   }
  }
 }
+const ragePatterns={
+ melee:{...storePatterns.melee,wind:1},
+ shout:{...storePatterns.shout,wind:1.2},
+ fire:{wind:1.2,active:.2,recovery:1.5,damage:20}
+};
 function updateStoreLeader(e,dt,d,angle){
- const shouter=e.leader==='enemy';
+ const rage=e.leader==='rage',shouter=rage||e.leader==='enemy';
+ const patterns=rage?ragePatterns:storePatterns;
  if(e.phase==='move'){
   e.aim=angle;
   const age=time-e.spawnTime;
-  if(!shouter&&e.hp<=[1050,450][e.summons])e.pattern='summon';
+  if(rage&&age+1e-9>=(e.nextFire??5)){
+   e.pattern='fire';e.nextFire=age+8;
+  }else if(!shouter&&e.hp<=[1050,450][e.summons])e.pattern='summon';
   else if(age+1e-9>=(e.nextSpecial??(shouter?5:6))){
    e.pattern=shouter?'shout':'spray';
-   e.nextSpecial=age+(shouter?6.5:8);
+   e.nextSpecial=age+(rage?7:shouter?6.5:8);
   }else{
    const basic=shouter?'melee':'toss';
-   if(d>storePatterns[basic].range){
+   if(d>patterns[basic].range){
     const step=e.speed*dt*(time<e.slowUntil?1-e.slow:1);
     move(e,Math.cos(angle)*step,Math.sin(angle)*step);
     return;
@@ -1467,12 +1501,18 @@ function updateStoreLeader(e,dt,d,angle){
   e.phase='windUp';e.elapsed=0;e.struck=false;
   return;
  }
- const spec=storePatterns[e.pattern];
+ const spec=patterns[e.pattern];
  e.elapsed+=dt;
  const t=e.elapsed+1e-9-spec.wind;
  if(t<0)return;
  if(!e.struck){
-  if(shouter){
+  if(e.pattern==='fire'){
+   for(const offset of [-1,0,1]){
+    const a=e.aim+offset*Math.PI/9;
+    shots.push({kind:'fire',x:e.x,y:e.y,vx:200*Math.cos(a),vy:200*Math.sin(a),r:12,t:3,age:0,damage:spec.damage});
+   }
+   e.struck=true;
+  }else if(shouter){
    if(t<spec.active&&d<=spec.range&&(!d||Math.cos(angle-e.aim)>=Math.cos(spec.arc*Math.PI/360))){
     hurt(spec.damage);e.struck=true;
    }
@@ -1503,7 +1543,7 @@ function drawShout(e){
   brush.filter='url(#enemyWaveTint)';
   brush.drawImage(source,0,0);
  }
- const spec=storePatterns.shout,casting=e.phase==='windUp';
+ const spec=e.leader==='rage'?ragePatterns.shout:storePatterns.shout,casting=e.phase==='windUp';
  const t=clamp(casting?e.elapsed/spec.wind:(e.elapsed-spec.wind)/spec.active,0,1);
  const radius=spec.range*(casting?.65+.24*t:.89+.11*Math.min(1,t*3));
  ctx.translate(e.x,e.y);ctx.rotate(e.aim);
@@ -1518,14 +1558,56 @@ function drawStoreWarning(){
  drawShout(e);
  ctx.restore();
 }
+const isElectric=e=>e.type==='electric'||e.leader==='electric';
+const spinSpec={wind:.8,active:4,recovery:1.5,range:110,damage:6,attackSpeed:70};
+const crossWind=.5,crossPulse=crossWind+.3;
+const crossLength=300,crossWidth=50;
+function updateCross(e,dt){
+ if(e.pattern!=='cross'){
+  if(e.phase!=='move'||time+1e-9<(e.nextCross??e.spawnTime+5))return false;
+  e.nextCross=time+5;
+  e.pattern='cross';e.elapsed=0;e.lastPulse=-1;
+ }
+ e.elapsed+=dt;
+ const t=e.elapsed+1e-9;
+ if(t>=2*crossPulse+1){e.pattern=null;e.phase='move';return true}
+ if(t>=2*crossPulse){e.phase='recovery';return true}
+ const pulse=Math.floor(t/crossPulse);
+ e.crossAngle=pulse*Math.PI/4;
+ e.phase=t-pulse*crossPulse<crossWind?'windUp':'attack';
+ if(e.phase==='attack'&&e.lastPulse!==pulse){
+  const dx=p.x-e.x,dy=p.y-e.y,c=Math.cos(e.crossAngle),s=Math.sin(e.crossAngle);
+  const x=Math.abs(dx*c+dy*s),y=Math.abs(dy*c-dx*s);
+  if(Math.max(x,y)<=crossLength&&Math.min(x,y)<=crossWidth/2&&hurt(22))e.lastPulse=pulse;
+ }
+ return true;
+}
+function drawCross(e){
+ const active=e.phase==='attack';
+ ctx.save();ctx.translate(e.x,e.y);ctx.rotate(e.crossAngle);
+ for(let i=0;i<2;i++){
+  ctx.rotate(Math.PI/2);
+  ctx.fillStyle=active?'#7aeaffbb':'#ff393948';
+  ctx.strokeStyle=active?'#f0ffff':'#ff8f72';ctx.lineWidth=2;
+  ctx.fillRect(-crossLength,-crossWidth/2,crossLength*2,crossWidth);
+  ctx.strokeRect(-crossLength,-crossWidth/2,crossLength*2,crossWidth);
+  if(active){
+   ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(-crossLength,0);
+   for(let x=-crossLength+15;x<=crossLength;x+=15)ctx.lineTo(x,Math.sin(x*1.6+time*40)*12);
+   ctx.stroke();
+  }
+ }
+ ctx.restore();
+}
 function updateEnemy(e,dt){
  if(e.dead||e.stun>time)return;
- const spec=stage===3?martStats[e.type]:stage===2?cafeSpec(e.type):enemyAttacks[e.type],d=dist(e,p);
+ const spec=e.leader==='electric'?spinSpec:stage===3?martStats[e.type]:stage===2?cafeSpec(e.type):enemyAttacks[e.type],d=dist(e,p);
  const angle=Math.atan2(p.y-e.y,p.x-e.x);
  if(stage===3&&martAction(e,spec,dt,d,angle))return;
  if(e.type==='boss'){
-  if(e.leader&&e.leader!=='drunk')return updateStoreLeader(e,dt,d,angle);
+  if(['rage','enemy','coin'].includes(e.leader))return updateStoreLeader(e,dt,d,angle);
   if(stage===1)updateBossThrows(e,angle);
+  else if(e.leader==='electric'){if(updateCross(e,dt))return}
   else{
    if(e.specialUntil>time)return;
    if(e.phase==='move'&&time+1e-9>=e.nextThrow){startVolley(e);return}
@@ -1559,14 +1641,14 @@ function updateEnemy(e,dt){
  }
  e.phase='attack';
  if(e.struck)return;
- if(e.type==='electric'){
+ if(isElectric(e)){
   e.aim=angle;
-  const speed=e.speed*spec.attackSpeedRatio*(time<e.slowUntil?1-e.slow:1);
+  const speed=(spec.attackSpeed??e.speed*spec.attackSpeedRatio)*(time<e.slowUntil?1-e.slow:1);
   const step=Math.min(speed*dt,Math.max(0,d-e.r-p.r));
   move(e,Math.cos(angle)*step,Math.sin(angle)*step);
-  if(e.ticks<4&&t>=spec.wind+e.ticks*.5){
+  if(t>=spec.wind+e.ticks*.5){
    e.ticks++;
-   if(dist(e,p)<=spec.range)applyDamage(spec.damage);
+   if(dist(e,p)<=spec.range)applyDamage(e.damage??spec.damage);
   }
   return;
  }
@@ -1587,8 +1669,8 @@ function updateEnemy(e,dt){
 const poseColumn={move:0,windUp:1,attack:2,recovery:3};
 function drawEnemy(e,size,fallback){
  if(stage===3&&e.type!=='elite_enemy')return drawMartActor(e,size);
- if(stage===2&&e.type!=='enemy')return drawCafeActor(e,size);
- const kind=e.type==='elite_enemy'?'enemy':e.type==='boss'?(e.leader||'drunk'):e.type;
+ if(stage===2&&e.type!=='enemy'&&e.leader!=='rage')return drawCafeActor(e,size);
+ const kind=e.type==='elite_enemy'?'enemy':e.type==='boss'?(e.leader==='rage'?'enemy':e.leader||'drunk'):e.type;
  const sheet=asset(kind+'_motion');
  if(!sheet)return sprite(fallback,e.x-size/2,e.y-size+e.r,size,size,'#b9574c');
  const pose=e.throwPose&&(e.throwPose.phase==='attack'||e.phase==='move'||e.phase==='recovery')?e.throwPose:e;
@@ -1609,9 +1691,13 @@ function update(dt){
   effects.forEach(e=>e.t-=dt);
   effects=effects.filter(e=>e.t>0);
   if(!choosing&&!drops.some(d=>d.pulled)){
-   if(!lab&&round===storeRounds.length){
-    chapterCleared=true;
-    try{localStorage.setItem('block-consumer.clear.1','yes')}catch{}
+   if(!lab&&round===chapterRounds(stage).length){
+    clearedChapters.add(stage);
+    const end=$('chapterEnd'),locationName=stages[stage-1].name;
+    end.querySelector('small').textContent='CHAPTER '+stage+'　/　'+locationName;
+    $('endTitle').textContent=locationName+' 의뢰 완료';
+    end.querySelector('p').textContent=stage===1?originalEnd:'마지막 음료 빌런까지 제압했다. 카페에 다시 커피 향이 가득하다.';
+    try{localStorage.setItem('block-consumer.clear.'+stage,'yes')}catch{}
     ended=true;
     $('chapterEnd').showModal();
    }else finish();
@@ -1633,6 +1719,10 @@ separateBoss();
 for(const s of shots){
  s.x+=s.vx*dt;s.y+=s.vy*dt;s.t-=dt;s.age+=dt;
  if(blocked(s.x,s.y,3)||s.t<=0){s.t=0;continue}
+ if(s.kind==='fire'){
+  if(dist(s,p)<p.r+s.r){if(hurt(s.damage))inflict('fire');s.t=0}
+  continue;
+ }
  if(s.kind==='product'){
   if(dist(s,p)<p.r+s.r){
    if(!s.group.hit){hurt(s.damage);s.group.hit=true}
@@ -1984,7 +2074,7 @@ function draw(){
  drawBackground();
  if(stage===2)drawCafeHazards();
  if(stage===3)drawLanes();
- if(stage===1&&bossSpawned)drawStoreWarning();
+ if(bossSpawned)drawStoreWarning();
  drawGroundZones();drawLoot();let actors=[...enemies,...flying,p].sort((a,b)=>a.y-b.y);for(const e of actors){let is=e===p,id=is?p.dir:e.type==='boss'?'drunk':e.type;if(is&&!asset(id))id='player';if(is&&p.swing>0)id=p.dir==='left'?'player_attack_left':'player_attack_right';if(!is&&e.type==='enemy')id=p.x<e.x?'shouter_left':'shouter_right';let size=actorSize(e.type);ctx.globalAlpha=is&&p.inv>0&&Math.floor(p.inv*15)%2?.45:1;if(is&&p.feedback&&time-p.feedback.at<.12)ctx.globalAlpha=1;if(is)drawPlayer(id,e.x-size/2,e.y-size+e.r,size);else drawEnemy(e,size,id);ctx.globalAlpha=1;if(!is&&!e.dead&&!e.invulnerable){ctx.fillStyle='#30383a';ctx.fillRect(e.x-17,e.y+e.r-size-9,34,4);ctx.fillStyle='#ee795c';ctx.fillRect(e.x-17,e.y+e.r-size-9,34*e.hp/e.max,4)}}
 drawZoneThrows();
 if(levels.reflect_top)for(let i=0;i<combos.reflect_top.count;i++){
@@ -2024,6 +2114,12 @@ for(const s of shots){
   ctx.fillStyle='#ed4942';ctx.fillRect(-7,-9,14,18);
   ctx.fillStyle='#ffda61';ctx.fillRect(-7,-8,14,2);ctx.fillRect(-7,6,14,2);
   ctx.fillRect(-4,-3,8,6);ctx.fillStyle='#fffae2';ctx.fillRect(-2,-3,4,3);
+  ctx.restore();continue;
+ }
+ if(s.kind==='fire'){
+  ctx.save();ctx.translate(s.x,s.y);ctx.rotate(Math.atan2(s.vy,s.vx));
+  ctx.fillStyle='#d63521';ctx.fillRect(-24,-4,24,8);ctx.fillRect(-17,-8,16,16);
+  disc(0,0,11,'#ff8821','#a12424');disc(2,0,6,'#fffac4','#ffcf39');
   ctx.restore();continue;
  }
  if(s.kind==='wave'){drawDrinkWave(s);continue}
@@ -2187,7 +2283,7 @@ function resumeBattle(){
 }
 pauseMenu.oncancel=e=>{e.preventDefault();resumeBattle()};
 $('resume').onclick=resumeBattle;
-$('retry').onclick=()=>{resumeBattle();reset();if(!lab)chooseStarter()};
+$('retry').onclick=()=>{resumeBattle();reset(stage);if(!lab)chooseStarter()};
 if(!lab){
  $('toTitle').onclick=()=>{resumeBattle();reset()};
  $('pauseButton').onclick=pauseBattle;
