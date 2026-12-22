@@ -24,7 +24,7 @@ const combos={
  mjolnir:{name:'묠니르',parts:['hammer','battery'],damage:75,period:1.7,desc:'연쇄 번개 · 최대 5명에게 추가 피해 30'},
  slime_ball:{name:'슬라임볼',parts:['rubber_ball','glue'],damage:22,period:1.2,range:240,targets:5,desc:'최대 5명에게 튕기며 감속 장판 생성'},
  reflect_top:{name:'반사 팽이',parts:['spinning_top','pot_lid'],damage:20,period:.8,count:5,desc:'팽이 5개 · 30% 확률로 투사체 피해의 80% 반사'},
- magic_pitch:{name:'마구',parts:['baseball','boomerang'],damage:30,period:4,range:300,speed:115,desc:'3초간 전진하며 최대 6명 흡입 · 초당 피해 30'},
+ magic_pitch:{name:'마구',parts:['baseball','boomerang'],damage:30,period:4,range:300,speed:115,get desc(){return Number((3*multiplier('zone_duration')).toFixed(2))+'초간 전진하며 최대 6명 흡입 · 초당 피해 30'}},
  bb_drone:{name:'비비탄 드론',parts:['bb','drone'],damage:22,period:.9,count:4,desc:'드론 4대가 각각 4방향으로 동시 발사'},
  aluminum_bat:{name:'알루미늄 배트',parts:['bat','frying_pan'],damage:52,period:.8,range:105,arc:120,desc:'전방 부채꼴 범위 타격 · 1초 스턴'}
 };
@@ -141,10 +141,11 @@ function advancePellet(q,dt){
 }
 function castPitch(target,damage){
  const angle=Math.atan2(target.y-p.y,target.x-p.x);
- projectiles.push({kind:'magic_pitch',damage,angle,x:p.x,y:p.y,ox:p.x,oy:p.y,t:3,age:0,caught:new Map()});
+ const duration=3*multiplier('zone_duration');
+ projectiles.push({kind:'magic_pitch',damage,angle,x:p.x,y:p.y,ox:p.x,oy:p.y,t:duration,duration,age:0,caught:new Map()});
 }
 function advancePitch(q,dt){
- const u=Math.min(1,q.age/3),forward=u*3*combos.magic_pitch.speed,side=Math.sin(Math.PI*u)*65;
+ const u=Math.min(1,q.age/q.duration),forward=u*q.duration*combos.magic_pitch.speed,side=Math.sin(Math.PI*u)*65;
  q.x=q.ox+Math.cos(q.angle)*forward-Math.sin(q.angle)*side;
  q.y=q.oy+Math.sin(q.angle)*forward+Math.cos(q.angle)*side;
  for(const e of enemies){
@@ -153,7 +154,7 @@ function advancePitch(q,dt){
   if(!q.caught.has(e)){
    q.caught.set(e,q.age);
   }
-  if(q.age+1e-9>=q.caught.get(e)&&q.age<3){
+  if(q.age+1e-9>=q.caught.get(e)&&q.age<q.duration){
    hit(e,q.damage,'magic_pitch');
    q.caught.set(e,q.age+1);
   }
@@ -207,11 +208,11 @@ function supportValue(key,lv=supportLevels[key]){
 }
 function weaponStats(k,lv){
  const base=CONFIG.weapons[k], upgrades=lv-1;
- if(combos[k])return {...base,damage:base.damage*multiplier('attack_power'),period:base.period/(1+supportValue('stopwatch')/100)};
+ if(combos[k])return {...base,damage:base.damage*multiplier('attack_power'),period:base.period/attackRate()};
  const at24=Math.floor(lv/2), at35=Math.floor(upgrades/2);
  const speedBonus=k==='drone'?.1*at24:base.speedGrowth*upgrades;
  const w={...base,damage:base.damage*(1+base.damageGrowth*upgrades)*multiplier('attack_power'),
-  period:base.period/(1+speedBonus)/(1+supportValue('stopwatch')/100)};
+  period:base.period/(1+speedBonus)/attackRate()};
  switch(k){
   case 'rubber_ball': w.targets=3+at35; break;
   case 'drone': w.count=1+at35; break;
@@ -270,86 +271,117 @@ const stages=[
  {name:'카페',label:'CAFE',defense:{enemy:1,hot:0,ice:0,electric:2,boss:3},bossReduction:0},
  {name:'마트',label:'MART',defense:{sample:3,cart:5,thief:0,elite_enemy:6,boss:8},bossReduction:.1}
 ];
+// Icon order matches the five-column shop atlas.
 const passives={
- crit_chance:['크리티컬 확률','근접 직접 타격에만 적용'],
- max_hp:['최대 체력','다음 전투 시작 시 전부 회복'],
- attack_power:['공격력','추가 파동·번개·지속 피해 포함'],
- projectile_size:['투사체 크기','발사체 크기와 적중 범위'],
- zone_size:['장판 범위','플레이어 장판 반경'],
- zone_duration:['장판 지속 시간','플레이어 장판 유지 시간'],
- collision_damage:['충돌 대미지','치명타로 날아간 적의 최대 체력 기준'],
- ultimate_damage:['궁극기 대미지','일망타진 전용']
+ attack_power:['공격력',5,'%'],max_hp:['최대 체력',5,'%'],defense:['방어력',1,''],
+ attack_speed:['공격 속도',1,'%'],move_speed:['이동 속도',1,'%'],
+ crit_chance:['치명타 확률',5,'%p'],crit_damage:['치명타 피해량',5,'%p'],
+ knockback:['치명타 넉백 거리',1,'%'],zone_size:['장판 범위',5,'%'],
+ zone_duration:['공격 지속 시간',5,'%'],collision_damage:['충돌 피해 계수',5,'%p'],
+ ultimate_damage:['일망타진 피해량',20,'%'],charge:['일망타진 충전량',5,'%'],
+ experience:['경험치 획득량',3,'%'],income:['성과금 획득량',5,'%']
 };
-// Keep each shop's purchases for the entire chapter run.
-const chapterPurchases=new Map();
-function shopLevel(key){
- let total=0;
- for(const purchases of chapterPurchases.values())total+=purchases[key]??0;
- return total;
+const items={
+ attack_speed:['고카페인 에너지 음료',20,50,'공격 속도 +20%'],
+ attack_power:['근력 강화제',25,60,'공격력 +25%'],
+ max_hp:['든든한 도시락',25,60,'최대 체력 +25% · 전부 회복'],
+ move_speed:['고성능 운동화',15,40,'이동 속도 +15%'],
+ crit_chance:['집중력 강화제',20,50,'치명타 확률 +20%p'],
+ charge:['고용량 배터리',50,50,'일망타진 충전량 +50%'],
+ protection:['보호 장비',20,70,'받는 피해 20% 감소']
+};
+const profileKey='block-consumer.rewards.v1';
+let saved={},saveFailed=false;
+try{saved=JSON.parse(localStorage.getItem(profileKey))||{}}catch{saveFailed=true}
+const ranks={},pendingItems=new Set(),activeItems=new Set();
+for(const key of Object.keys(passives))ranks[key]=!lab&&Number.isInteger(saved.ranks?.[key])?Math.min(5,Math.max(0,saved.ranks[key])):0;
+let remainder=Number.isInteger(saved.remainder)?Math.min(99,Math.max(0,saved.remainder)):0;
+let clearBonus=0,supplyMode=false;
+function saveRewards(){
+ if(lab)return;
+ try{
+  localStorage.setItem(profileKey,JSON.stringify({gold,ranks,remainder,cleared:[...clearedChapters]}));
+  saveFailed=false;
+ }catch{saveFailed=true}
 }
-const shopCap=5;
-const shopCost=lv=>20+5*lv;
-const multiplier=(key,lv=shopLevel(key))=>1+lv*.05;
-const maxHealth=(lv=shopLevel('max_hp'))=>CONFIG.maxHp*(100+5*lv)/100;
-const critChance=(lv=shopLevel('crit_chance'))=>(CONFIG.crit*100+5*lv)/100;
-const collisionRate=(lv=shopLevel('collision_damage'))=>.5*(1+.1*lv);
-const ultimatePower=(lv=shopLevel('ultimate_damage'))=>ultimate.damage*(1+.2*lv);
-function shopValue(key,lv){
- switch(key){
-  case 'crit_chance':return Math.round(100*critChance(lv))+'%';
-  case 'max_hp':return Math.round(maxHealth(lv)*10)/10+' HP';
-  case 'collision_damage':return Math.round(100*collisionRate(lv))+'%';
-  case 'ultimate_damage':return String(Math.round(ultimatePower(lv)));
-  default:return Math.round(multiplier(key,lv)*100)+'%';
- }
+function collectPay(drop){
+ const amount=drop.amount||1;
+ if(lab)return;
+ if(!drop.amount)remainder+=amount*bonus('income');
+ gold+=amount+Math.floor(remainder/100);
+ remainder%=100;
+ saveRewards();
 }
+const bonus=k=>(ranks[k]||0)*(passives[k]?.[1]||0)+(activeItems.has(k)?items[k][1]:0);
+const multiplier=k=>1+bonus(k)/100;
+const maxHealth=()=>CONFIG.maxHp*(100+bonus('max_hp'))/100;
+const critChance=()=>(CONFIG.crit*100+bonus('crit_chance'))/100;
+const collisionRate=()=>(50+bonus('collision_damage'))/100;
+const ultimatePower=()=>ultimate.damage*multiplier('ultimate_damage');
+const attackRate=()=>1+(bonus('attack_speed')+supportValue('stopwatch'))/100;
 function resetShop(){
- chapterPurchases.clear();
+ pendingItems.clear();activeItems.clear();clearBonus=0;
  if($('shop')?.open)$('shop').close();
 }
 function canShop(){
  return !lab&&ended&&clearing&&!choosing&&round<chapterRounds(stage).length;
 }
-function showShop(){
- if(!canShop())return;
+function showShop(permanent=false){
+ if(permanent?$('office').hidden:!canShop())return;
+ supplyMode=permanent;
  keys.clear();
- $('shopStage').textContent=storeLabel()+' 완료';
+ $('shopStage').textContent=permanent?'진상퇴치반 사무실':storeLabel()+' 완료';
+ $('shopTitle').textContent=permanent?'보급소':'아이템 상점';
+ $('shopHint').textContent=permanent?'선택 즉시 영구 강화됩니다. 각 능력치는 최대 5단계입니다.':'서로 다른 아이템을 최대 2개까지 구매합니다. 다음 스테이지 보스전까지 적용되며 환불할 수 없습니다.';
+ $('nextStage').hidden=permanent;
  $('nextStage').textContent='다음 스테이지';
- $('shopNote').textContent='강화는 챕터 내에서 항목별로 최대 5레벨까지 누적됩니다.';
+ $('shop').classList.toggle('permanent',permanent);
  const grid=$('upgrades');
  grid.replaceChildren();
- for(const [key,[name,desc]] of Object.entries(passives)){
+ let i=permanent?0:15;
+ for(const [key,[name]] of Object.entries(permanent?passives:items)){
   const button=document.createElement('button');
   button.dataset.passive=key;
-  const image=key==='ultimate_damage'?'assets/hud/energy.png':icons+key+'.png';
-  button.innerHTML='<img src="'+image+'" alt=""><strong>'+name+'</strong><span class="rank"></span><span class="shop-desc">'+desc+'</span><b></b><span class="price"></span>';
-  button.onclick=()=>buyPassive(key);
+  button.innerHTML='<i aria-hidden="true"></i><strong>'+name+'</strong><span class="rank"></span><b></b><span class="price"></span>';
+  button.firstChild.style.backgroundPosition=(i%5*25)+'% '+Math.floor(i/5)*25+'%';
+  i++;
+  button.onclick=()=>buyUpgrade(key);
   grid.append(button);
  }
  refreshShop();
- $('shop').showModal();
+ $('shop').showModal();$('shop').scrollTop=0;
 }
-function refreshShop(){
- $('balance').textContent=gold+' G';
+const purchasePrice=k=>supplyMode?100+50*ranks[k]:items[k][2];
+function refreshShop(message=''){
+ $('balance').textContent=gold.toLocaleString('ko-KR');
+ $('shopNote').textContent=saveFailed?'저장할 수 없습니다. 브라우저 저장 설정을 확인해 주세요.':message;
+ $('shopStatus').textContent=supplyMode?'모든 챕터에 적용':'구매 '+pendingItems.size+' / 2 · 출발 시 체력 전부 회복';
  for(const button of $('upgrades').children){
-  const k=button.dataset.passive,lv=shopLevel(k),max=lv>=shopCap,cost=shopCost(lv);
-  button.querySelector('.rank').textContent='Lv.'+lv+' / '+shopCap;
-  button.querySelector('b').textContent=shopValue(k,lv)+(max?'':' → '+shopValue(k,lv+1));
-  button.querySelector('.price').textContent=max?'MAX':cost+' G';
-  button.disabled=max||gold<cost;
-  button.classList.toggle('maxed',max);
+  const k=button.dataset.passive,lv=ranks[k];
+  const full=supplyMode?lv>=5:pendingItems.has(k);
+  const cost=purchasePrice(k);
+  button.querySelector('.rank').textContent=supplyMode?'Lv.'+lv+' / 5':full?'구매 완료':'';
+  if(supplyMode){
+   const [,step,unit]=passives[k],value=n=>(n?'+':'')+(n*step)+unit;
+   button.querySelector('b').textContent=value(lv)+(full?'':' → '+value(lv+1));
+  }else button.querySelector('b').textContent=items[k][3];
+  button.querySelector('.price').textContent=full?(supplyMode?'MAX':'✓'):cost;
+  button.disabled=full||gold<cost||(!supplyMode&&pendingItems.size>=2);
+  button.classList.toggle('maxed',full);
  }
 }
-function buyPassive(key){
- if(!canShop()||!$('shop').open||!Object.hasOwn(passives,key))return;
- const lv=shopLevel(key),cost=shopCost(lv);
- if(lv>=shopCap||gold<cost)return;
- if(!chapterPurchases.has(round))chapterPurchases.set(round,{});
- const purchases=chapterPurchases.get(round);
- purchases[key]=(purchases[key]??0)+1;
+function buyUpgrade(k){
+ if(!$('shop').open)return;
+ const entry=(supplyMode?passives:items)[k];
+ if(!entry)return;
+ if(supplyMode?($('office').hidden||ranks[k]>=5):(!canShop()||pendingItems.has(k)||pendingItems.size>=2))return;
+ const cost=purchasePrice(k);
+ if(gold<cost)return;
  gold-=cost;
- $('shopNote').textContent=passives[key][0]+' Lv.'+(lv+1)+' 강화 완료  ·  '+cost+' G 사용';
- refreshShop();
+ if(supplyMode){ranks[k]++;p.hp=maxHealth()}
+ else pendingItems.add(k);
+ saveRewards();
+ refreshShop(entry[0]+(supplyMode?' Lv.'+ranks[k]+' 강화 완료':' 구매 완료')+' · 성과금 −'+cost);
  playCue('purchase');
 }
 
@@ -503,7 +535,7 @@ function selectStage(n,step=1){
  round=step;store=chapterRounds(n)[round-1];bossClock=0;
  previousTime=step===1?0:previousTime+time;
  stageKills=step===1?0:kills;
- stageGold=step===1?0:gold;
+ stageGold=gold;clearBonus=0;
  stage=n;eliteIndex=0;spills=[];volley=null;
  if(lab)return;
 
@@ -513,8 +545,10 @@ function selectStage(n,step=1){
  document.title='진상퇴치반 | '+storeLabel();
 }
 function enterNextStage(){
- if(!canShop()||!$('shop').open)return;
+ if(supplyMode||!canShop()||!$('shop').open)return;
  $('shop').close();
+ for(const k of pendingItems)activeItems.add(k);
+ pendingItems.clear();
  selectStage(stage,round+1);
  resetClock();
  drops=[];enemies=[];shots=[];effects=[];projectiles=[];zones=[];flying=[];cooldowns={};
@@ -739,7 +773,7 @@ function xpRequired(currentLevel){
  const steps=currentLevel-1;
  return 5+6*Math.min(steps,9)+3*Math.max(0,steps-9);
 }
-let drops=[],xp=0,level=1,gold=0,need=xpRequired(level),choosing=false,levels={},p,enemies,flying,effects,shots,time,spawned,clearing,attack,kills,paused,ended,weapon,last,bossSpawned;
+let drops=[],xp=0,level=1,gold=!lab&&Number.isSafeInteger(saved.gold)?Math.max(0,saved.gold):0,need=xpRequired(level),choosing=false,levels={},p,enemies,flying,effects,shots,time,spawned,clearing,attack,kills,paused,ended,weapon,last,bossSpawned;
 let stageKills=0,stageGold=0,previousTime=0;
 let loadoutDirty=true,opening=!lab,countdown=0;
 function showTitle(visible){
@@ -779,7 +813,7 @@ const chapterPins=[
 ];
 // Add a chapter here only when its enemies and bosses ship.
 const releasedChapters=new Set([1,2]);
-const clearedChapters=new Set();
+const clearedChapters=new Set(Array.isArray(saved.cleared)?saved.cleared:[]);
 for(let n=1;n<=chapterPins.length;n++){
  try{if(localStorage.getItem('block-consumer.clear.'+n)==='yes')clearedChapters.add(n)}catch{}
 }
@@ -822,11 +856,12 @@ if(!lab){
  $('chapterEnd').onclose=()=>finish();
  $('startGame').onclick=showOffice;
  $('dispatch').onclick=showMap;
+ $('supply').onclick=()=>showShop(true);
  $('mapBack').onclick=showOffice;
  $('officeBack').onclick=()=>{showTitle(true);$('startGame').focus()};
 
 }
-function reset(chapter=1){resetShop();loadoutDirty=true;selectStage(chapter);consumed.clear();if($('combos')?.open)$('combos').close();drops=[];xp=0;level=1;gold=0;need=xpRequired(level);choosing=false;levels=lab?lab.loadout():{};supportLevels={};cooldowns={};projectiles=[];zones=[];$('choices').hidden=true;p={x:W/2,y:470,r:16,hp:maxHealth(),shield:0,shieldTimer:0,charge:0,inv:0,dir:'player'};enemies=[];flying=[];effects=[];shots=[];time=0;spawned=0;clearing=false;attack=0;kills=0;paused=false;ended=false;weapon='fist';bossSpawned=false;keys.clear();$('overlay').hidden=true;if(!lab)showTitle(true)}reset();
+function reset(chapter=1){resetShop();loadoutDirty=true;selectStage(chapter);consumed.clear();if($('combos')?.open)$('combos').close();drops=[];xp=0;level=1;need=xpRequired(level);choosing=false;levels=lab?lab.loadout():{};supportLevels={};cooldowns={};projectiles=[];zones=[];$('choices').hidden=true;p={x:W/2,y:470,r:16,hp:maxHealth(),shield:0,shieldTimer:0,charge:0,inv:0,dir:'player'};enemies=[];flying=[];effects=[];shots=[];time=0;spawned=0;clearing=false;attack=0;kills=0;paused=false;ended=false;weapon='fist';bossSpawned=false;keys.clear();$('overlay').hidden=true;if(!lab)showTitle(true)}reset();
 $('again').onclick=()=>{
  if(canShop()){showShop();return}
  const complete=!lab&&clearing,retry=!lab&&!clearing;
@@ -946,7 +981,7 @@ function dropLoot(e,rewardOnly=false){
  if(!e.bossReinforcement){
   drops.push({x:e.x,y:e.y,kind:'xp'});
   const offset=e.x>W-42?-22:22;
-  if(Math.random()<.30)drops.push({x:e.x+offset,y:e.y,kind:'gold'});
+  if(Math.random()<.30)drops.push({x:e.x+offset,y:e.y,kind:'gold',amount:e.type==='boss'?1:undefined});
  }
  if(rewardOnly)return;
  const roll=Math.random();
@@ -958,7 +993,7 @@ function pullRewards(){
 }
 function checkLevelUp(){
  if(choosing||xp<need)return;
- xp=Math.round((xp-need)*10)/10;
+ xp=Math.round((xp-need)*1000)/1000;
  level++;
  need=xpRequired(level);
  showChoices();
@@ -977,8 +1012,8 @@ function collectLoot(dt){
   d.dead=true;
   playCue(d.kind);
   switch(d.kind){
-   case 'xp': xp=Math.round((xp+(d.amount||1)*(stage===3?1.5:store.xp))*10)/10;break;
-   case 'gold': gold+=d.amount||1;break;
+   case 'xp': xp=Math.round((xp+(d.amount||1)*(stage===3?1.5:store.xp)*multiplier('experience'))*1000)/1000;break;
+   case 'gold': collectPay(d);break;
    case 'first_aid': p.hp=Math.min(maxHealth(),p.hp+maxHealth()*.2);break;
    case 'energy_drink': p.charge=Math.min(100,p.charge+10);break;
    case 'magnet':
@@ -1281,7 +1316,7 @@ const bypassDefense=new Set(['reflection','collision','ultimate','ultimateCollis
 const minimumDamageRatio=.2;
 function enemyDamage(e,damage,source,crit=false){
  if(e.invulnerable)return 0;
- const raw=damage*(crit?CONFIG.critMultiplier:1);
+ const raw=damage*(crit?CONFIG.critMultiplier+bonus('crit_damage')/100:1);
  const afterDefense=bypassDefense.has(source)?raw:Math.max(raw-e.defense,raw*minimumDamageRatio);
  return afterDefense*(1-e.damageReduction);
 }
@@ -1297,13 +1332,13 @@ function hit(e,damage,source){
  effects.push({x:e.x,y:e.y,t:.35,text:crit?'CRITICAL!':String(Math.round(dealt)),color:crit?'#ffb329':'#fff'});
  if(e.hp>1e-9)return;
  e.dead=true;kills++;
- if(!fromUltimate&&!e.unrewarded)p.charge=Math.min(100,Math.round((p.charge+1+supportValue('battery'))*10)/10);
+ if(!fromUltimate&&!e.unrewarded)p.charge=Math.min(100,Math.round((p.charge+multiplier('charge')+supportValue('battery'))*100)/100);
  if(e.type==='boss'){clearStage(e);return}
  dropLoot(e);
  if(crit||(direct&&!e.critImmune)){
   if(crit)playCue('flight');
   const a=Math.atan2(e.y-p.y,e.x-p.x);
-  flying.push({...e,vx:Math.cos(a)*540,vy:Math.sin(a)*540,t:direct?.5:.65,
+  flying.push({...e,vx:Math.cos(a)*540,vy:Math.sin(a)*540,t:direct?.5:.65*multiplier('knockback'),
    damage:direct?damage*CONFIG.ultimateCollisionRatio:criticalCollisionDamage(e),
    source:direct?'ultimateCollision':'collision',seen:new Set()});
  }
@@ -1345,6 +1380,7 @@ function hurt(n){
  return true;
 }
 function applyDamage(n){
+ n=Math.max(1,n-bonus('defense'))*(1-bonus('protection')/100);
  const absorbed=Math.min(p.shield,n);
  p.feedback={at:time,absorbed,loss:Math.min(p.hp,n-absorbed)};
  playCue(n>absorbed?'hurt':'shield');
@@ -1356,6 +1392,7 @@ function formatTime(seconds){
  return Math.floor(t/60)+':'+String(t%60).padStart(2,'0');
 }
 function finish(){
+ activeItems.clear();p.hp=Math.min(p.hp,maxHealth());
  playCue(clearing?'clear':'over');
  ended=true;choosing=false;keys.clear();
  $('choices').hidden=true;
@@ -1367,14 +1404,14 @@ function finish(){
  $('resultStats').innerHTML=[
   ['전투 시간',formatTime(time),'누적 '+formatTime(previousTime+time)],
   ['적 제압',(kills-stageKills)+'명','누적 '+kills+'명'],
-  ['획득 골드','+'+(gold-stageGold)+' G','보유 '+gold+' G']
+  ['획득 성과금','+'+(gold-stageGold),(clearBonus?'보상 +'+clearBonus+' 포함 · ':'')+'보유 '+gold]
  ].map(([title,value,total])=>'<div><dt>'+title+'</dt><dd>'+value+'</dd><dd>'+total+'</dd></div>').join('');
- $('resultLevel').textContent='Lv.'+level+'   ·   HP '+Math.ceil(p.hp)+' / '+maxHealth();
+ $('resultLevel').textContent='Lv.'+level+'   ·   HP '+Math.min(Math.ceil(p.hp),maxHealth())+' / '+maxHealth();
  $('resultItems').innerHTML=Object.entries({...levels,...supportLevels}).map(([k,lv])=>{
   const name=(supports[k]||CONFIG.weapons[k]).name;
   return '<li title="'+name+'"><img src="'+icons+k+'.png" alt="'+name+'"><b>'+(combos[k]?'★':lv)+'</b></li>';
  }).join('');
- $('again').textContent=canShop()?'상점':clearing?'확인':'다시 도전';
+ $('again').textContent=canShop()?'아이템 상점':clearing?'확인':'다시 도전';
  $('again').focus({preventScroll:true});
 }
 function clearStage(boss){
@@ -1704,7 +1741,12 @@ function update(dt){
   effects=effects.filter(e=>e.t>0);
   if(!choosing&&!drops.some(d=>d.pulled)){
    if(!lab&&round===chapterRounds(stage).length){
+    const firstClear=!clearedChapters.has(stage);
+    clearBonus=[150,200,250,300,350][stage-1]*(firstClear?1:.5);
+    gold+=clearBonus;
     clearedChapters.add(stage);
+    saveRewards();
+    $('clearPay').textContent=(firstClear?'최초':'반복')+' 클리어 성과금 +'+clearBonus;
     const end=$('chapterEnd'),locationName=stages[stage-1].name;
     end.querySelector('small').textContent='CHAPTER '+stage+'　/　'+locationName;
     $('endTitle').textContent=locationName+' 의뢰 완료';
@@ -1723,7 +1765,7 @@ function update(dt){
   if(p.shieldTimer>=10-1e-9){p.shield=shieldMax;p.shieldTimer=0}
  }
  if(stage===2)updateCafeHazards();
- const speed=CONFIG.speed*(p.chillUntil>time?0.8:1)*(1+supportValue('sneakers')/100);
+ const speed=CONFIG.speed*(p.chillUntil>time?0.8:1)*(1+(bonus('move_speed')+supportValue('sneakers'))/100);
  p.swing=Math.max(0,(p.swing||0)-dt);p.inv-=dt;let dx=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft')),dy=Number(keys.has('s')||keys.has('arrowdown'))-Number(keys.has('w')||keys.has('arrowup'));if(dx||dy){p.dir=Math.abs(dx)>Math.abs(dy)?dx>0?'right':'left':dy>0?'player':'back';let n=Math.hypot(dx,dy);move(p,dx/n*speed*dt,dy/n*speed*dt)}updateSpawns(dt);
 for(const e of enemies)updateEnemy(e,dt);
 separateCrowd(dt);
@@ -2287,7 +2329,7 @@ function pauseBattle(){
  configureMenu(false);
  paused=true;keys.clear();resetClock();
  $('pauseStage').textContent=lab?'조합 무기 테스트':storeLabel();
- $('pauseStats').textContent='Lv.'+level+'　·　HP '+Math.ceil(p.hp)+' / '+maxHealth()+'　·　'+kills+'명 제압';
+ $('pauseStats').textContent='Lv.'+level+'　·　HP '+Math.min(Math.ceil(p.hp),maxHealth())+' / '+maxHealth()+'　·　'+kills+'명 제압';
  pauseMenu.showModal();syncMusic();
 }
 function resumeBattle(){

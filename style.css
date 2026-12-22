@@ -147,7 +147,18 @@ body.opening #status{position:fixed;bottom:0;background:#101b29;padding:5px}
 #shop img{image-rendering:pixelated;width:40px}
 #upgrades{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 #upgrades button{display:grid;grid-template-columns:46px 1fr auto;align-items:center;gap:5px 10px;text-align:left;background:#1d343a;border:1px solid #45605f;padding:12px;word-break:keep-all}
-#upgrades img{grid-row:1/4;justify-self:center}
+#upgrades i{grid-row:1/3;justify-self:center;width:42px;aspect-ratio:1;background:url('assets/shop-icons.png') 0 0/500% 500% no-repeat;image-rendering:pixelated}
+#upgrades button{grid-template-columns:46px minmax(0,1fr) auto;row-gap:7px}
+#upgrades button.maxed{border-color:#719d8f}
+#shop .wallet{font-size:16px;gap:6px}
+#balance{font-size:22px}
+#chapterEnd #clearPay{color:#ffdf89;font-weight:bold}
+#shopNote:empty{display:none}
+#shop footer{margin-top:8px}
+@media(min-width:960px){
+ #shop.permanent{width:min(1030px,96vw)}
+ #shop.permanent #upgrades{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
 #upgrades strong{font-size:16px;line-height:1.3}
 #upgrades .rank{justify-self:end;color:#a0c9ce;font-size:12px}
 #upgrades .shop-desc{grid-column:2/4;color:#bed3d5;font-size:13px;line-height:1.4}
@@ -160,7 +171,7 @@ body.opening #status{position:fixed;bottom:0;background:#101b29;padding:5px}
 @media(max-width:720px){
  #shop{padding:0 12px}#shop h2{font-size:21px}#shop header,#shop footer{padding:8px 0}
  #upgrades{grid-template-columns:1fr;gap:7px}#upgrades button{padding:8px}
- #shop footer span{display:none}#shop footer button{margin:0;font-size:13px;padding:9px}
+ #shop footer span{display:none}#shop .wallet img{width:25px}#shop .wallet,#balance{font-size:14px}#shop footer button{margin:0;font-size:13px;padding:9px}
  #shop small{font-size:10px}#shop p{font-size:13px}.wallet{font-size:18px;gap:4px}
 }
 
@@ -320,10 +331,10 @@ body:has(#battle) #status{position:fixed;bottom:0;left:0;margin:0}
 #office .mapPin{width:12%;aspect-ratio:3.5;font:900 2.1cqw/1 'Malgun Gothic',sans-serif;text-shadow:0 .12em #12102a;border-radius:1.25cqw}
 #office .mapPin::after{width:9%;bottom:-19%}
 #office #dispatch{left:50.5%!important;top:34.7%!important}
-#office #supply{left:14.8%!important;top:54%!important;transform:translate(-50%,-50%);cursor:default}
+#office #supply{left:14.8%!important;top:54%!important;transform:translate(-50%,-50%);cursor:pointer}
 #office #supply::after{left:0;top:50%;bottom:auto;transform:translate(-50%,-50%) rotate(135deg)}
 #office #supply,#office #supply::after{border-color:#83eac0}
-#office #supply:hover{translate:none;box-shadow:0 0 0 .28cqw #16152e,0 .5cqw #111127}
+#office #supply:hover{box-shadow:0 0 1.5cqw #83eac0}
 @media(max-width:650px){
  #office .mapPin{width:17%;font-size:3.25cqw}
  #office #supply{left:17.3%!important}
