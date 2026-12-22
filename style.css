@@ -232,14 +232,14 @@ body.opening #status{position:fixed;bottom:0;background:#101b29;padding:5px}
 }
 
 /* Title and chapter selection */
-#titleOptions,#mapBack,#chapterMap h1{position:absolute;border:.28cqw solid #14112c;border-radius:.72cqw;box-shadow:inset 0 .25cqw #ffffff42,0 .38cqw #111028;color:#fff7d8;background:#212444;font:900 1.75cqw 'Malgun Gothic',sans-serif;padding:.6cqw 2.2cqw;white-space:nowrap}
+#titleOptions,:is(#mapBack,#officeBack),#chapterMap h1{position:absolute;border:.28cqw solid #14112c;border-radius:.72cqw;box-shadow:inset 0 .25cqw #ffffff42,0 .38cqw #111028;color:#fff7d8;background:#212444;font:900 1.75cqw 'Malgun Gothic',sans-serif;padding:.6cqw 2.2cqw;white-space:nowrap}
 #titleOptions{top:85%;left:50%;transform:translateX(-50%);min-width:16cqw}
-#titleOptions:hover,#mapBack:hover{background:#343d65}
+#titleOptions:hover,:is(#mapBack,#officeBack):hover{background:#343d65}
 #pauseMenu.titleOptions :is(#pauseStage,#pauseStats,#craft,#retry,#toTitle,#pauseHint){display:none}
 #pauseMenu.titleOptions[open]{display:flex;flex-direction:column}
 #pauseMenu.titleOptions #resume{order:1;margin-top:18px}
 #chapterMap{position:relative;container-type:inline-size;background:#191831 url('assets/chapter_map/map_background.png') center/cover;image-rendering:pixelated}
-#mapBack{left:1.6%;top:2.8%;padding:.55cqw 1.2cqw;font-size:1.5cqw}
+:is(#mapBack,#officeBack){left:1.6%;top:2.8%;padding:.55cqw 1.2cqw;font-size:1.5cqw}
 #chapterMap h1{left:50%;transform:translateX(-50%);margin:0}
 #chapterMap h1{top:2%;font-size:2.3cqw;color:#ffdf7a;letter-spacing:.12em}
 
@@ -256,7 +256,7 @@ body.opening #status{position:fixed;bottom:0;background:#101b29;padding:5px}
 .mapPin i{position:absolute;right:4%;width:42%;height:54%;bottom:20%;background-repeat:no-repeat;background-size:157% 163%;background-position:72% 26%;border-radius:14%}
 .mapPin img{position:absolute;right:-6%;top:-24%;width:23%}
 .mapPin:not(:disabled):hover{translate:0 -.35cqw;box-shadow:0 0 1.5cqw #ffcb4e}
-#chapterMap button:focus-visible,#titleOptions:focus-visible{outline:.28cqw solid #8affed;outline-offset:.36cqw}
+:is(#chapterMap,#office) button:focus-visible,#titleOptions:focus-visible{outline:.28cqw solid #8affed;outline-offset:.36cqw}
 #chapterEnd{width:min(430px,94vw);background:#172739;color:#fff5dd;border:2px solid #f7cd65;border-radius:12px;padding:28px;line-height:1.75;word-break:keep-all}
 #chapterEnd::backdrop{background:#081225bb}
 #chapterEnd h2{margin:8px 0;color:#ffda62}
@@ -266,7 +266,7 @@ body.opening #status{position:fixed;bottom:0;background:#101b29;padding:5px}
  #chapterMap{background-size:auto 100%;background-position:center}
  #chapterMap::before{content:'';position:absolute;inset:0;background:#080d2370}
  #chapterMap h1{font-size:4.1cqw;top:2%}
- #mapBack{font-size:3.2cqw;top:2.4%}
+ :is(#mapBack,#officeBack){font-size:3.2cqw;top:2.4%}
 
  .mapPin{width:31%;left:20%!important;top:28%!important}
  .mapPin:nth-child(even){left:80%!important}
@@ -276,7 +276,7 @@ body.opening #status{position:fixed;bottom:0;background:#101b29;padding:5px}
 
 /* Shared map and battle viewport. Keep the canvas at its native 8:5 ratio. */
 body:has(#battle){display:grid;place-items:center;min-height:100dvh;background:#090f21}
-#chapterMap,#battle{width:min(94vw,157.5dvh,1232px);aspect-ratio:7/4;max-width:none;margin:0;padding:0;outline:2px solid #415667;box-shadow:0 12px 42px #0006}
+#office,#chapterMap,#battle{width:min(94vw,157.5dvh,1232px);aspect-ratio:7/4;max-width:none;margin:0;padding:0;outline:2px solid #415667;box-shadow:0 12px 42px #0006}
 #battle .arena{width:100%;height:100%;border:0;display:grid;grid-template-columns:100%;grid-template-rows:1fr 10fr;background:#14252e}
 
 #battle .playfield{width:100%;aspect-ratio:1155/600;align-self:center}
@@ -294,7 +294,7 @@ body:has(#battle){display:grid;place-items:center;min-height:100dvh;background:#
 #battleResult #again{min-width:140px;margin:0}
 body:has(#battle) #status{position:fixed;bottom:0;left:0;margin:0}
 @media(max-width:650px) and (orientation:portrait){
- #chapterMap,#battle{width:min(96vw,80dvh);aspect-ratio:77/50}
+ #office,#chapterMap,#battle{width:min(96vw,80dvh);aspect-ratio:77/50}
  #chapterMap{background-size:cover}
  .mapPin{width:21%;top:25%!important}
  .mapPin:nth-child(5){top:50%!important}
@@ -315,3 +315,17 @@ body:has(#battle) #status{position:fixed;bottom:0;left:0;margin:0}
 #battle .loadout li{height:4.35cqw}
 #battle .loadout-title{height:2.35cqw}
 #battle .loadout ol{padding:.35cqw}
+
+#office{position:relative;container-type:inline-size;background:#191831 url('assets/office.png') center/100% 100% no-repeat;image-rendering:pixelated}
+#office .mapPin{width:12%;aspect-ratio:3.5;font:900 2.1cqw/1 'Malgun Gothic',sans-serif;text-shadow:0 .12em #12102a;border-radius:1.25cqw}
+#office .mapPin::after{width:9%;bottom:-19%}
+#office #dispatch{left:50.5%!important;top:34.7%!important}
+#office #supply{left:14.8%!important;top:54%!important;transform:translate(-50%,-50%);cursor:default}
+#office #supply::after{left:0;top:50%;bottom:auto;transform:translate(-50%,-50%) rotate(135deg)}
+#office #supply,#office #supply::after{border-color:#83eac0}
+#office #supply:hover{translate:none;box-shadow:0 0 0 .28cqw #16152e,0 .5cqw #111127}
+@media(max-width:650px){
+ #office .mapPin{width:17%;font-size:3.25cqw}
+ #office #supply{left:17.3%!important}
+ #office #dispatch{top:35.5%!important}
+}

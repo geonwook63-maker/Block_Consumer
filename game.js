@@ -749,6 +749,7 @@ function showTitle(visible){
  document.querySelector('main').hidden=visible;
  $('intro').hidden=!visible;
  $('chapterMap').hidden=true;
+ $('office').hidden=true;
  countdown=0;
  $('countdown').hidden=true;
 }
@@ -783,7 +784,16 @@ for(let n=1;n<=chapterPins.length;n++){
  try{if(localStorage.getItem('block-consumer.clear.'+n)==='yes')clearedChapters.add(n)}catch{}
 }
 const originalEnd=$('chapterEnd')?.querySelector('p').textContent;
+function showOffice(){
+ keys.clear();
+ $('intro').hidden=true;
+ $('chapterMap').hidden=true;
+ $('office').hidden=false;
+ document.title='진상퇴치반 | 사무실';
+ $('dispatch').focus({preventScroll:true});
+}
 function showMap(){
+ $('office').hidden=true;
  keys.clear();
  $('intro').hidden=true;
  $('chapterMap').hidden=false;
@@ -810,8 +820,10 @@ function showMap(){
 }
 if(!lab){
  $('chapterEnd').onclose=()=>finish();
- $('startGame').onclick=showMap;
- $('mapBack').onclick=()=>{showTitle(true);$('startGame').focus()};
+ $('startGame').onclick=showOffice;
+ $('dispatch').onclick=showMap;
+ $('mapBack').onclick=showOffice;
+ $('officeBack').onclick=()=>{showTitle(true);$('startGame').focus()};
 
 }
 function reset(chapter=1){resetShop();loadoutDirty=true;selectStage(chapter);consumed.clear();if($('combos')?.open)$('combos').close();drops=[];xp=0;level=1;gold=0;need=xpRequired(level);choosing=false;levels=lab?lab.loadout():{};supportLevels={};cooldowns={};projectiles=[];zones=[];$('choices').hidden=true;p={x:W/2,y:470,r:16,hp:maxHealth(),shield:0,shieldTimer:0,charge:0,inv:0,dir:'player'};enemies=[];flying=[];effects=[];shots=[];time=0;spawned=0;clearing=false;attack=0;kills=0;paused=false;ended=false;weapon='fist';bossSpawned=false;keys.clear();$('overlay').hidden=true;if(!lab)showTitle(true)}reset();
@@ -2291,7 +2303,10 @@ if(!lab){
 addEventListener('keydown',e=>{
  if($('shop')?.open||$('chapterEnd')?.open)return;
  if(opening){
-  if(!pauseMenu.open&&!$('chapterMap').hidden&&e.code==='Escape')$('mapBack').click();
+  if(!pauseMenu.open&&e.code==='Escape'){
+   if(!$('chapterMap').hidden)$('mapBack').click();
+   else if(!$('office').hidden)$('officeBack').click();
+  }
   if(e.repeat)e.preventDefault();
   return;
  }
