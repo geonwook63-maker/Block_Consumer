@@ -23,7 +23,7 @@ const combos={
  sonic_knuckle:{name:'음파 너클',parts:['fist','megaphone'],damage:36,period:.4,range:72,desc:'타격한 적 뒤로 고정 피해 18의 파동'},
  mjolnir:{name:'묠니르',parts:['hammer','battery'],damage:75,period:1.7,desc:'연쇄 번개 · 최대 5명에게 추가 피해 30'},
  slime_ball:{name:'슬라임볼',parts:['rubber_ball','glue'],damage:22,period:1.2,range:240,targets:5,desc:'최대 5명에게 튕기며 감속 장판 생성'},
- reflect_top:{name:'반사 팽이',parts:['spinning_top','pot_lid'],damage:20,period:.8,count:5,desc:'팽이 5개 · 30% 확률로 투사체 피해의 80% 반사'},
+ reflect_top:{name:'반사 팽이',parts:['spinning_top','pot_lid'],damage:20,period:.8,count:5,desc:'팽이 5개 · 팽이만 30% 확률로 피해 50% 반사 · 본체 피해 15% 감소'},
  magic_pitch:{name:'마구',parts:['baseball','boomerang'],damage:30,period:4,range:300,speed:115,get desc(){return Number((3*multiplier('zone_duration')).toFixed(2))+'초간 전진하며 최대 6명 흡입 · 초당 피해 30'}},
  bb_drone:{name:'비비탄 드론',parts:['bb','drone'],damage:22,period:.9,count:4,desc:'드론 4대가 각각 4방향으로 동시 발사'},
  aluminum_bat:{name:'알루미늄 배트',parts:['bat','frying_pan'],damage:52,period:.8,range:105,arc:120,desc:'전방 부채꼴 범위 타격 · 1초 스턴'}
@@ -109,7 +109,7 @@ function reflectAtTop(s){
   if(dist(s,topPosition(i,combos.reflect_top.count))>topSize/2+s.r)continue;
   s.topChecked=true;
   if(Math.random()<.3){
-   s.reflected=true;s.damage*=.8;
+   s.reflected=true;s.damage*=.5;
    s.vx*=-1;s.vy*=-1;s.t=4;
    effects.push({x:s.x,y:s.y,r:18,t:.16});
   }
@@ -117,12 +117,17 @@ function reflectAtTop(s){
  }
 }
 function attackSatellite(k,w){
- if(k==='reflect_top'){
-  for(let i=0;i<w.count;i++){
-   const top=topPosition(i,w.count);
+ if(k==='reflect_top'||k==='spinning_top'){
+  const count=w.count??levels[k];
+  for(let i=0;i<count;i++){
+   const top=topPosition(i,count);
    for(const e of enemies){
-    if(e.dead||e.invulnerable||e.topReady>time+1e-9||dist(top,e)>topSize/2+e.r)continue;
-    e.topReady=time+w.period;
+    if(e.dead||e.invulnerable||dist(top,e)>topSize/2+e.r)continue;
+    // The enemy owns a separate timer for each weapon and orbiting top.
+    e.topReady??={};
+    const ready=e.topReady[k]??=[];
+    if(ready[i]>time+1e-9)continue;
+    ready[i]=time+w.period;
     hit(e,w.damage,k);
    }
   }
@@ -194,9 +199,9 @@ Object.assign(CONFIG.weapons,combos);
 const limits={weapon:6,support:3};
 // Percent bonuses are stored in percentage points, shield in damage units.
 const supports={
- dictionary:{name:'사전',base:10,step:5,desc:n=>'보호막 내구도 '+n},
+ dictionary:{name:'사전',base:20,step:10,desc:n=>'보호막 내구도 '+n},
  battery:{name:'배터리',base:.2,step:.2,desc:n=>'처치당 추가 충전 +'+n+'%p'},
- pot_lid:{name:'냄비뚜껑',base:10,step:5,desc:n=>'투사체 반사 '+n+'% (보스 공격 제외)'},
+ pot_lid:{name:'냄비뚜껑',base:10,step:5,reduction:3},
  stopwatch:{name:'스톱워치',base:5,step:5,desc:n=>'공격 속도 +'+n+'%'},
  sneakers:{name:'운동화',base:3,step:3,desc:n=>'이동 속도 +'+n+'%'}
 };
@@ -208,6 +213,7 @@ function supportValue(key,lv=supportLevels[key]){
 }
 function weaponStats(k,lv){
  const base=CONFIG.weapons[k], upgrades=lv-1;
+ if(k==='spinning_top'||k==='reflect_top')return {...base,count:k==='spinning_top'?lv:base.count,damage:base.damage*multiplier('attack_power')};
  if(combos[k])return {...base,damage:base.damage*multiplier('attack_power'),period:base.period/attackRate()};
  const at24=Math.floor(lv/2), at35=Math.floor(upgrades/2);
  const speedBonus=k==='drone'?.1*at24:base.speedGrowth*upgrades;
@@ -1464,7 +1470,8 @@ function hurt(n){
  return true;
 }
 function applyDamage(n){
- n=Math.max(1,n-bonus('defense'))*(1-bonus('protection')/100);
+ const lidLevel=levels.reflect_top?5:(supportLevels.pot_lid||0);
+ n=Math.max(1,n-bonus('defense'))*(1-bonus('protection')/100)*(1-lidLevel*supports.pot_lid.reduction/100);
  const absorbed=Math.min(p.shield,n);
  p.feedback={at:time,absorbed,loss:Math.min(p.hp,n-absorbed)};
  playCue(n>absorbed?'hurt':'shield');
@@ -1881,29 +1888,24 @@ for(const s of shots){
   const target=enemies.find(e=>!e.dead&&!e.invulnerable&&dist(s,e)<e.r+s.r);
   if(target){hit(target,s.damage,'reflection');s.t=0}
  }else if(dist(s,p)<p.r+s.r){
-  if(s.kind!=='bottle'&&s.kind!=='bossCoin'&&supportLevels.pot_lid&&Math.random()<supportValue('pot_lid')/100){
-   s.reflected=true;s.vx*=-1;s.vy*=-1;s.t=2;
+  if(s.kind!=='bottle'&&s.kind!=='bossCoin'&&!levels.reflect_top&&supportLevels.pot_lid&&Math.random()<supportValue('pot_lid')/100){
+   s.reflected=true;s.damage*=.5;s.vx*=-1;s.vy*=-1;s.t=2;
   }else{if(hurt(s.damage)&&stage===2)inflict(s.kind);s.t=0}
  }
 }
 shots=shots.filter(s=>s.t>0);
 for(const [k,lv] of Object.entries(levels)){
-  cooldowns[k]=(cooldowns[k]||0)-dt;
+ if(k==='spinning_top'||k==='reflect_top'){
+  attackSatellite(k,weaponStats(k,lv));
+  continue;
+ }
+ cooldowns[k]=(cooldowns[k]||0)-dt;
  if(cooldowns[k]>1e-9)continue;
  const w=weaponStats(k,lv);
  const nextAttack=w.period+(cooldowns[k]>-dt ? cooldowns[k] : 0);
- if(k==='reflect_top'||k==='bb_drone'){
+ if(k==='bb_drone'){
   attackSatellite(k,w);
-  if(k==='bb_drone')cooldowns[k]=nextAttack;
-  continue;
- }
- if(k==='spinning_top'){
-  let contact=false;
-  for(let i=0;i<lv;i++){
-   const o=topPosition(i,lv);
-   for(const e of enemies)if(!e.dead&&!e.invulnerable&&dist(o,e)<topSize/2+e.r){hit(e,w.damage);contact=true}
-  }
-  if(contact)cooldowns[k]=nextAttack;
+  cooldowns[k]=nextAttack;
   continue;
  }
  if(k==='drone'){
@@ -1994,6 +1996,10 @@ function rewardDetail(k,lv=0){
  const fmt=n=>Number(n.toFixed(2));
  if(k==='first_aid')return 'HP '+fmt(p.hp)+' → '+fmt(Math.min(maxHealth(),p.hp+maxHealth()*.2))+'<br>최대 체력 '+maxHealth();
  if(combos[k])return combos[k].desc;
+ if(k==='pot_lid'){
+  const change=f=>(lv?f(lv)+' → ':'')+f(lv+1)+'%';
+  return '피해 감소 '+change(n=>supports.pot_lid.reduction*n)+'<br>일반탄 반사 '+change(n=>supportValue(k,n))+'<br>반사 피해 50% 고정';
+ }
  if(supports[k]){
   const next=supports[k].desc(supportValue(k,lv+1));
   return lv?next.replace(String(supportValue(k,lv+1)),supportValue(k,lv)+' → '+supportValue(k,lv+1)):next;
