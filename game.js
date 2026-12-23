@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id), c=$('game'), ctx=c.getContext('2d');ctx.imageSmoothingEnabled=false;
 const W=c.width,H=c.height, keys=new Set(), images=new Map();
 // Temporary balance values; tune here rather than in combat logic.
-const CONFIG={maxHp:150,duration:180,enemyCount:400,spawnRamp:.65,pickupRadius:20,bossSpawnRate:.3,speed:180,crit:.15,critMultiplier:1.5,ultimateCollisionRatio:.6, weapons:{
+const CONFIG={maxHp:150,duration:180,enemyCount:400,spawnRamp:.65,pickupRadius:20,bossSpawnRate:.3,speed:180,crit:.25,critMultiplier:1.5,ultimateCollisionRatio:.6, weapons:{
  fist:{name:"주먹",range:62,damage:18,period:0.5,damageGrowth:0.11,speedGrowth:0.05},
  bat:{name:"배트",range:95,arc:120,damage:26,period:1,damageGrowth:0.12,speedGrowth:0.03},
  frying_pan:{name:"프라이팬",range:85,arc:80,damage:14,period:1,damageGrowth:0.14,speedGrowth:0},
@@ -121,7 +121,7 @@ function attackSatellite(k,w){
   for(let i=0;i<w.count;i++){
    const top=topPosition(i,w.count);
    for(const e of enemies){
-    if(e.dead||e.topReady>time+1e-9||dist(top,e)>topSize/2+e.r)continue;
+    if(e.dead||e.invulnerable||e.topReady>time+1e-9||dist(top,e)>topSize/2+e.r)continue;
     e.topReady=time+w.period;
     hit(e,w.damage,k);
    }
@@ -158,7 +158,7 @@ function advancePitch(q,dt){
    hit(e,q.damage,'magic_pitch');
    q.caught.set(e,q.age+1);
   }
-  if(e.dead||e.type==='boss'||(e.type==='cart'&&e.phase==='attack'))continue;
+  if(e.dead||e.invulnerable||e.type==='boss'||(e.type==='cart'&&e.phase==='attack'))continue;
   const pull=Math.min(1,180*dt/Math.max(1,dist(e,q)));
   move(e,(q.x-e.x)*pull,(q.y-e.y)*pull);
  }
@@ -252,7 +252,7 @@ const storeRounds=[
   boss:{kind:'coin',name:'잔돈 빌런',hp:1500,defense:6,reduction:.10,speed:65}}
 ];
 let round=1,store=storeRounds[0],bossClock=0;
-const chapterRounds=n=>[storeRounds,cafeRounds][n-1];
+const chapterRounds=n=>[storeRounds,cafeRounds,martRounds][n-1];
 const storeLabel=()=> 'STAGE '+stage+'-'+round+'  /  '+stages[stage-1].name;
 // Cumulative thresholds for shouter, hot, ice, then electric.
 const cafeRounds=[
@@ -273,10 +273,10 @@ const stages=[
 ];
 // Icon order matches the five-column shop atlas.
 const passives={
- attack_power:['공격력',5,'%'],max_hp:['최대 체력',5,'%'],defense:['방어력',1,''],
+ attack_power:['공격력',10,'%'],max_hp:['최대 체력',10,'%'],defense:['방어력',1,''],
  attack_speed:['공격 속도',1,'%'],move_speed:['이동 속도',1,'%'],
  crit_chance:['치명타 확률',5,'%p'],crit_damage:['치명타 피해량',5,'%p'],
- knockback:['치명타 넉백 거리',1,'%'],zone_size:['장판 범위',5,'%'],
+ knockback:['치명타 넉백 거리',1,'%'],zone_size:['장판 범위',10,'%'],
  zone_duration:['공격 지속 시간',5,'%'],collision_damage:['충돌 피해 계수',5,'%p'],
  ultimate_damage:['일망타진 피해량',20,'%'],charge:['일망타진 충전량',5,'%'],
  experience:['경험치 획득량',3,'%'],income:['성과금 획득량',5,'%']
@@ -386,19 +386,37 @@ function buyUpgrade(k){
 }
 
 // Stage 03 · mart
+const martRounds=[
+ {count:450,xp:1.5,rate:1.03,elites:[30,60,90,120,150,150],
+  mid:[.78,.93],late:[.67,.87],final:[.57,.82],
+  sample:[130,3,10],cart:[180,5,20],thief:[110,0,12],elite_enemy:[300,6,18],
+  boss:{kind:'sample',name:'시식 진상',hp:3000,defense:6,reduction:.15,speed:55,r:25}},
+ {count:500,xp:1.8,rate:1.03,elites:[30,60,90,90,120,120,150,150,165],
+  mid:[.75,.9],late:[.60,.85],final:[.50,.80],
+  sample:[165,4,12],cart:[225,6,23],thief:[140,1,14],elite_enemy:[375,7,21],
+  boss:{kind:'thief',name:'도적',hp:2500,defense:5,reduction:.05,speed:110,r:25}},
+ {count:550,xp:2.25,rate:1.03,elites:[30,60,90,90,120,120,150,150,150,165,165,165],
+  mid:[.70,.88],late:[.55,.80],final:[.45,.75],
+  sample:[195,5,13],cart:[270,7,26],thief:[165,2,16],elite_enemy:[450,8,23],
+  boss:{kind:'cart',name:'카트 빌런',hp:3500,defense:9,reduction:.20,speed:65,r:30}}
+];
 const martStats={
- sample:{hp:130,r:15,speed:65,range:55,wind:.7,active:.2,recovery:1.3,damage:10,arc:120},
- thief:{hp:110,r:15,speed:100,range:46,wind:.2,active:.1,recovery:.7,hideWind:.2,damage:12,arc:90},
- elite_enemy:{hp:300,r:22,speed:80,range:70,wind:.7,active:.2,recovery:1.2,damage:18,arc:120},
- cart:{hp:180,r:20,speed:60,range:200,wind:1,distance:240,recovery:2,damage:20,width:60,dash:400},
- boss:{hp:2500,r:30,speed:65,range:Infinity,wind:.8,distance:400,recovery:0,damage:25,width:80,dash:250,specialDash:160}
+ sample:{r:15,speed:65,range:55,wind:.7,active:.2,recovery:1.3,arc:120},
+ thief:{r:15,speed:100,range:46,wind:.2,active:.1,recovery:.7,hideWind:.2,arc:90},
+ elite_enemy:{r:22,speed:80,range:70,wind:.7,active:.2,recovery:1.2,arc:120},
+ cart:{r:20,speed:60,range:200,wind:1,distance:240,recovery:2,width:60,dash:400}
 };
+const martBossMoves={
+ sample:{range:240,wind:.8,active:.2,recovery:1.5},
+ thief:{range:120,wind:.5,distance:160,recovery:.8,damage:25,width:50,dash:500},
+ cart:{range:Infinity,wind:.8,distance:400,recovery:0,damage:25,width:80,dash:250,specialDash:160}
+};
+const martSpec=e=>e.leader?martBossMoves[e.leader]:martStats[e.type];
 let eliteIndex=0;
-const eliteTimes=[30,60,90,120,120,150,150,180,180,210,210,210];
 function martType(t,r){
  if(bossSpawned)return r<.8?'sample':r<.9?'cart':'thief';
- if(t<30)return 'sample';
- const [sample,cartEnd]=t<90?[.78,.93]:t<180?[.67,.87]:[.57,.82];
+ if(t<20)return 'sample';
+ const [sample,cartEnd]=t<60?store.mid:t<135?store.late:store.final;
  return r<sample?'sample':r<cartEnd?'cart':'thief';
 }
 function throwProducts(e){
@@ -411,7 +429,7 @@ function throwProducts(e){
 function startDash(e,angle){
  e.phase='windUp';e.elapsed=0;e.aim=angle;e.struck=false;e.bursts=0;
  e.charges=(e.charges||0)+1;
- e.special=e.type==='boss'&&e.charges%3===0;
+ e.special=e.leader==='cart'&&e.charges%3===0;
 }
 function updateCart(e,s,dt,d,angle){
  if(e.phase==='move'){
@@ -441,15 +459,84 @@ function updateCart(e,s,dt,d,angle){
  const travel=Math.max(0,Math.min(step,edge));
  const x=p.x-e.x,y=p.y-e.y,along=x*dx+y*dy;
  if(!e.struck&&along>=-p.r&&along<=travel+p.r&&Math.abs(x*dy-y*dx)<=s.width/2+p.r){
-  hurt(s.damage);e.struck=true;
+  hurt(e.damage??s.damage);e.struck=true;
  }
  move(e,dx*travel,dy*travel);
  if(t+1e-9>=duration||edge<=step+1e-8){
-  if(e.type==='boss')startDash(e,Math.atan2(p.y-e.y,p.x-e.x));
+  if(e.leader==='cart')startDash(e,Math.atan2(p.y-e.y,p.x-e.x));
   else{e.phase='recovery';e.elapsed=0}
  }
 }
+function followMartTarget(e,angle,d,dt,speed){
+ e.aim=angle;
+ const step=Math.min(speed*dt*(time<e.slowUntil?1-e.slow:1),Math.max(0,d-e.r-p.r));
+ move(e,Math.cos(angle)*step,Math.sin(angle)*step);
+}
+function updateSampleBoss(e,s,dt,d,angle){
+ const mealDue=time+1e-9>=(e.nextMeal??e.spawnTime+10);
+ if(e.phase==='move'||mealDue){
+  e.aim=angle;
+  e.fan=mealDue;
+  if(!e.fan&&d>s.range)return followMartTarget(e,angle,d,dt,e.speed);
+  if(e.fan)e.nextMeal=time+12;
+  e.phase=e.fan?'eat':'windUp';e.elapsed=0;
+  return;
+ }
+ e.elapsed+=dt;
+ const t=e.elapsed+1e-9;
+ if(e.phase==='eat'){
+  if(t<1.5)return;
+  const healed=Math.min(e.max-e.hp,e.max*.05);
+  e.hp+=healed;
+  if(healed>0)effects.push({x:e.x,y:e.y,t:.35,text:'+'+Math.round(healed),color:'#92ffbc'});
+  e.phase='windUp';e.aim=angle;
+ }
+ const fireAt=e.fan?2:s.wind;
+ if(t<fireAt)return;
+ if(e.phase==='windUp'){
+  const speed=e.fan?200:180,n=e.fan?2:0;
+  for(let i=-n;i<=n;i++){
+   const a=e.aim+i*Math.PI/9;
+   shots.push({kind:'burp',x:e.x,y:e.y,vx:speed*Math.cos(a),vy:speed*Math.sin(a),
+    damage:e.fan?28:24,r:18,t:2,age:0});
+  }
+ }
+ const elapsed=t-fireAt;
+ if(elapsed>=s.recovery+(e.fan?0:s.active))e.phase='move';
+ else e.phase=elapsed<s.active?'attack':'recovery';
+}
+function enterStealth(e){
+ e.phase='stealth';e.invulnerable=true;e.elapsed=0;e.slowUntil=0;
+ for(const q of projectiles){
+  if(q.target===e)q.target={x:e.x,y:e.y,dead:true};
+ }
+}
+function updateThiefBoss(e,s,dt,d,angle){
+ if(e.phase==='move'){
+  const hide=!e.nextAction;
+  if(time+1e-9<(e.actionAt??e.spawnTime+5)||(!hide&&d>s.range)){
+   followMartTarget(e,angle,d,dt,e.speed);
+   return;
+  }
+  // Delayed dashes keep their slot. Start the next cooldown only on commitment.
+  e.actionAt=time+4;
+  e.nextAction=((e.nextAction||0)+1)%3;
+  if(hide){e.phase='vanish';e.aim=angle;e.elapsed=0}
+  else startDash(e,angle);
+  return;
+ }
+ if(e.phase==='vanish'){
+  e.elapsed+=dt;
+  if(e.elapsed+1e-9>=.2)enterStealth(e);
+ }else if(e.phase==='stealth'){
+  followMartTarget(e,angle,d,dt,150);
+  e.elapsed+=dt;
+  if(e.elapsed+1e-9>=2){e.invulnerable=false;e.phase='move'}
+ }else updateCart(e,s,dt,d,angle);
+}
 function martAction(e,s,dt,d,angle){
+ if(e.leader==='sample'){updateSampleBoss(e,s,dt,d,angle);return true}
+ if(e.leader==='thief'){updateThiefBoss(e,s,dt,d,angle);return true}
  if(s.dash){updateCart(e,s,dt,d,angle);return true}
  if(e.type==='sample'&&!e.ate&&e.hp<=e.max/2){
   e.ate=true;e.phase='eat';e.elapsed=0;
@@ -470,10 +557,7 @@ function martAction(e,s,dt,d,angle){
  if(e.phase==='vanish'){
   e.elapsed+=dt;
   if(e.elapsed+1e-9>=s.hideWind){
-   e.phase='stealth';e.invulnerable=true;e.elapsed=0;e.slowUntil=0;
-   for(const q of projectiles){
-    if(q.target===e)q.target={x:e.x,y:e.y,dead:true};
-   }
+   enterStealth(e);
   }
   return true;
  }
@@ -488,28 +572,28 @@ function martAction(e,s,dt,d,angle){
  return false;
 }
 function drawMartActor(e,size){
- const cart=e.type==='cart'||e.type==='boss';
- const sheet=asset('mart_'+(cart?'cart':e.type));
+ const kind=e.leader||e.type,cart=kind==='cart';
+ const sheet=asset('mart_'+kind);
  if(!sheet)return;
  const dx=Math.cos(e.aim),dy=Math.sin(e.aim);
  const row=Math.abs(dx)>Math.abs(dy)?((dx>0)===cart?2:3):dy<0?1:0;
  const col=({eat:1,vanish:1,stealth:0})[e.phase]??poseColumn[e.phase];
- const xs=cart?[0,340,650,1024,1373]:e.type==='sample'?[0,346,636,1050,1373]:[0,342,675,1023,1373];
+ const xs=cart?[0,340,650,1024,1373]:kind==='sample'?[0,346,636,1050,1373]:[0,342,675,1023,1373];
  const ys=[0,296,579,858,1146];
  const w=xs[col+1]-xs[col],h=ys[row+1]-ys[row],scale=size/250;
  ctx.save();
  if(e.invulnerable)ctx.globalAlpha=.25;
  ctx.drawImage(sheet,xs[col],ys[row],w,h,Math.round(e.x-w*scale/2),Math.round(e.y+e.r-(h-12)*scale),Math.round(w*scale),Math.round(h*scale));
  if(e.phase==='eat'||e.phase==='vanish'){
-  ctx.fillStyle=e.ate?'#89ffc0':'#c6bdff';
-  ctx.fillRect(e.x-22,e.y+e.r-size-19,44*e.elapsed/(e.ate?1.5:martStats.thief.hideWind),4);
+  ctx.fillStyle=e.phase==='eat'?'#89ffc0':'#c6bdff';
+  ctx.fillRect(e.x-22,e.y+e.r-size-19,44*e.elapsed/(e.phase==='eat'?1.5:martStats.thief.hideWind),4);
  }
  ctx.restore();
 }
 function drawLanes(){
  for(const e of enemies){
-  if(e.phase!=='windUp'||!martStats[e.type].dash)continue;
-  const s=martStats[e.type],length=s.distance;
+  if(e.phase!=='windUp'||!martSpec(e).dash)continue;
+  const s=martSpec(e),length=s.distance;
   ctx.save();ctx.beginPath();ctx.rect(0,playTop,W,H-playTop);ctx.clip();
   ctx.translate(e.x,e.y);ctx.rotate(e.aim);
   ctx.fillStyle=e.special?'#ffcd3459':'#ff473840';
@@ -812,7 +896,7 @@ const chapterPins=[
  ['호텔','hotel',54.5,30]
 ];
 // Add a chapter here only when its enemies and bosses ship.
-const releasedChapters=new Set([1,2]);
+const releasedChapters=new Set([1,2,3]);
 const clearedChapters=new Set(Array.isArray(saved.cleared)?saved.cleared:[]);
 for(let n=1;n<=chapterPins.length;n++){
  try{if(localStorage.getItem('block-consumer.clear.'+n)==='yes')clearedChapters.add(n)}catch{}
@@ -898,7 +982,7 @@ function separateCrowd(dt){
  occupiedCells.length=0;
  const strength=1-Math.pow(.8,dt*60);
  for(const e of enemies){
-  if(e.dead||e.type==='boss'||(e.type==='cart'&&e.phase==='attack'))continue;
+  if(e.dead||e.invulnerable||e.type==='boss'||(e.type==='cart'&&e.phase==='attack'))continue;
   const cell=Math.floor(e.y/gap)*stride+Math.floor(e.x/gap);
   const mobile=e.phase==='move'&&!(e.stun>time);
   for(let row=-1;row<=1;row++)for(let col=-1;col<=1;col++){
@@ -927,7 +1011,7 @@ function separateBoss(){
  // Use sprite body bounds anchored at the feet. Only move the smaller actor.
  const size=actorSize(boss.type),bottom=boss.y+boss.r;
  for(const e of enemies){
-  if(e.dead||e===boss||(e.type==='cart'&&e.phase==='attack'))continue;
+  if(e.dead||e.invulnerable||e===boss||(e.type==='cart'&&e.phase==='attack'))continue;
   const h=actorSize(e.type),gap=(size+h)/2;
   const left=boss.x-gap,right=boss.x+gap,above=bottom-size-e.r,below=bottom+h-e.r;
   if(e.x<=left||e.x>=right||e.y<=above||e.y>=below)continue;
@@ -949,7 +1033,7 @@ function normalEnemyType(seconds,roll=Math.random()){
 }
 function spawnEnemy(boss=false,variant){
  const type=variant||(boss?'boss':normalEnemyType(time));
- const mart=stage===3?martStats[type]:null,r=mart?.r??(boss?25:15);
+ const mart=stage===3?martStats[type]:null,r=boss?(store.boss.r??25):(mart?.r??15);
  const inset=Math.max(22,r),minY=playTop+actorSize(type)-r;
  let x,y;
  for(let i=0;i<30;i++){
@@ -959,9 +1043,9 @@ function spawnEnemy(boss=false,variant){
   if(dist({x,y},p)>180)break;
   if(i===29)return false;
  }
- const leader=stage!==3&&boss?(lab?storeRounds[1]:store).boss:null;
- const unit=stage!==3&&!boss?store[type==='hot'||type==='ice'?'drink':type]:null;
- const hp=leader?.hp??unit?.[0]??mart?.hp;
+ const leader=boss?(lab?storeRounds[1]:store).boss:null;
+ const unit=!boss?store[type==='hot'||type==='ice'?'drink':type]:null;
+ const hp=leader?.hp??unit[0];
  const rules=stages[stage-1];
  enemies.push({x,y,r,hp,max:hp,type,
   defense:leader?.defense??unit?.[1]??rules.defense[type]??0,damageReduction:leader?.reduction??(boss?rules.bossReduction:0),
@@ -971,7 +1055,7 @@ const dropSizes={xp:16,gold:18,first_aid:30,magnet:30,energy_drink:30};
 function dropLoot(e,rewardOnly=false){
  if(lab||e.unrewarded)return;
  if(e.type==='elite_enemy'){
-  drops.push({x:e.x,y:e.y,kind:'xp',amount:5},{x:e.x+(e.x>W-42?-22:22),y:e.y,kind:'gold',amount:10});
+  drops.push({x:e.x,y:e.y,kind:'xp',amount:7.5},{x:e.x+(e.x>W-42?-22:22),y:e.y,kind:'gold',amount:10});
   if(!rewardOnly){
    const roll=Math.random(),kind=roll<.1?'first_aid':roll<.15?'magnet':roll<.25?'energy_drink':null;
    if(kind)drops.push({x:e.x,y:e.y>H-44?e.y-26:e.y+26,kind});
@@ -1012,7 +1096,7 @@ function collectLoot(dt){
   d.dead=true;
   playCue(d.kind);
   switch(d.kind){
-   case 'xp': xp=Math.round((xp+(d.amount||1)*(stage===3?1.5:store.xp)*multiplier('experience'))*1000)/1000;break;
+   case 'xp': xp=Math.round((xp+(d.amount??store.xp)*multiplier('experience'))*1000)/1000;break;
    case 'gold': collectPay(d);break;
    case 'first_aid': p.hp=Math.min(maxHealth(),p.hp+maxHealth()*.2);break;
    case 'energy_drink': p.charge=Math.min(100,p.charge+10);break;
@@ -1429,12 +1513,12 @@ function clearStage(boss){
  pullRewards();
  shots=[];
 }
-function stageDuration(){return stage===3?240:CONFIG.duration}
+function stageDuration(){return CONFIG.duration}
 const bossDelay=3;
 function updateSpawns(dt=0){
- const count=stage===3?500:store.count;
+ const count=store.count;
  if(lab)return lab.populate();
- while(stage===3&&time>=eliteTimes[eliteIndex]){
+ while(stage===3&&time+1e-9>=store.elites[eliteIndex]){
   if(!spawnEnemy(false,'elite_enemy'))return;
   eliteIndex++;
  }
@@ -1454,7 +1538,7 @@ function updateSpawns(dt=0){
   if(round===3&&enemies.some(e=>e.type==='boss'&&e.pattern==='summon'))return;
   bossClock+=dt;
  }
- const rate=stage!==3?store.rate:(1+CONFIG.spawnRamp)*count/stageDuration()*CONFIG.bossSpawnRate;
+ const rate=store.rate;
  const extra=Math.floor((stage===1?bossClock:elapsed-bossDelay)*rate);
  if(spawned<count+extra&&enemies.length<100&&spawnEnemy())spawned++;
 }
@@ -1650,7 +1734,7 @@ function drawCross(e){
 }
 function updateEnemy(e,dt){
  if(e.dead||e.stun>time)return;
- const spec=e.leader==='electric'?spinSpec:stage===3?martStats[e.type]:stage===2?cafeSpec(e.type):enemyAttacks[e.type],d=dist(e,p);
+ const spec=e.leader==='electric'?spinSpec:stage===3?martSpec(e):stage===2?cafeSpec(e.type):enemyAttacks[e.type],d=dist(e,p);
  const angle=Math.atan2(p.y-e.y,p.x-e.x);
  if(stage===3&&martAction(e,spec,dt,d,angle))return;
  if(e.type==='boss'){
@@ -1750,7 +1834,7 @@ function update(dt){
     const end=$('chapterEnd'),locationName=stages[stage-1].name;
     end.querySelector('small').textContent='CHAPTER '+stage+'　/　'+locationName;
     $('endTitle').textContent=locationName+' 의뢰 완료';
-    end.querySelector('p').textContent=stage===1?originalEnd:'마지막 음료 빌런까지 제압했다. 카페에 다시 커피 향이 가득하다.';
+    end.querySelector('p').textContent=stage===1?originalEnd:stage===3?'카트 빌런을 제압했다. 손님들이 다시 마트 통로를 오갈 수 있게 됐다.':'마지막 음료 빌런까지 제압했다. 카페에 다시 커피 향이 가득하다.';
     try{localStorage.setItem('block-consumer.clear.'+stage,'yes')}catch{}
     ended=true;
     $('chapterEnd').showModal();
@@ -1775,6 +1859,10 @@ for(const s of shots){
  if(blocked(s.x,s.y,3)||s.t<=0){s.t=0;continue}
  if(s.kind==='fire'){
   if(dist(s,p)<p.r+s.r){if(hurt(s.damage))inflict('fire');s.t=0}
+  continue;
+ }
+ if(s.kind==='burp'){
+  if(dist(s,p)<p.r+s.r){hurt(s.damage);s.t=0}
   continue;
  }
  if(s.kind==='product'){
@@ -2097,10 +2185,11 @@ function paintMart(ctx){
  ctx.fillStyle='#177d71';ctx.fillRect(0,20,W,35);
  ctx.fillStyle='#f9bf51';ctx.fillRect(0,52,W,4);
  ctx.font='bold 16px monospace';ctx.textAlign='center';
- for(let i=0;i<10;i++){
-  ctx.fillStyle='#fff2c3';if(i===4)ctx.fillText('★  MART  ★',W/2,48);
-  else if(i!==5)ctx.fillText(String(i<4?i+1:i-1).padStart(2,'0'),48+i*96,48);
-  sprite([0,1,8,9].includes(i)?'fridge':'shelf',i*96,57,96,73,'#516865',ctx);
+ const bay=W/12;
+ ctx.fillStyle='#fff2c3';ctx.fillText('★  MART  ★',W/2,48);
+ for(let i=0;i<12;i++){
+  if(i!==5&&i!==6)ctx.fillText(String(i<5?i+1:i-1).padStart(2,'0'),(i+.5)*bay,48);
+  sprite(i<2||i>=10?'fridge':'shelf',Math.round(i*bay),57,Math.ceil(bay),73,'#516865',ctx);
  }
 }
 function paintStore(ctx){
@@ -2161,6 +2250,16 @@ if(p.shield){
  ctx.fillStyle='#80ebff';ctx.fillRect(p.x-24,hy-5,48*p.shield/supportValue('dictionary'),3);
 }
 for(const s of shots){
+ if(s.kind==='burp'){
+  ctx.save();ctx.translate(Math.round(s.x),Math.round(s.y));ctx.rotate(Math.atan2(s.vy,s.vx));
+  const drift=Math.round(3*Math.sin(s.age*16));
+  disc(-21,drift,5,'#8da82c','#4e5220');
+  disc(-11,-4,9,'#bed640','#4e5220');
+  disc(1,1,16,'#d2ee58','#4b481b');
+  disc(6,-4,10,'#efff8d','#a7c43b');
+  ctx.fillStyle='#fffccd';ctx.fillRect(7,-10,5,5);
+  ctx.restore();continue;
+ }
  if(s.kind==='product'){
   ctx.save();ctx.translate(s.x,s.y);ctx.rotate(s.age*7);
   // Red snack packets stay distinct from collectible drinks.
