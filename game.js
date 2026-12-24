@@ -13,7 +13,7 @@ const CONFIG={maxHp:150,duration:180,enemyCount:400,spawnRamp:.65,pickupRadius:2
  bb:{name:"비비탄",range:290,damage:10,period:0.5,damageGrowth:0.1,speedGrowth:0.05},
  megaphone:{name:"확성기",range:150,damage:22,period:1.5,damageGrowth:0.14,speedGrowth:0.02},
  rubber_ball:{name:"고무공",range:240,damage:12,period:1.4,damageGrowth:0.08,speedGrowth:0},
- spinning_top:{name:"팽이",range:65,damage:16,period:0.8,damageGrowth:0,speedGrowth:0},
+ spinning_top:{name:"팽이",range:65,damage:10,period:0.8,damageGrowth:0,speedGrowth:0},
  drone:{name:"드론",range:260,damage:18,period:1,damageGrowth:0,speedGrowth:0},
  lego:{name:"레고",range:220,damage:6,period:2.5,damageGrowth:0,speedGrowth:0},
  glue:{name:"본드",range:220,damage:0,period:2.5,damageGrowth:0,speedGrowth:0}
@@ -23,7 +23,7 @@ const combos={
  sonic_knuckle:{name:'음파 너클',parts:['fist','megaphone'],damage:36,period:.4,range:72,desc:'타격한 적 뒤로 고정 피해 18의 파동'},
  mjolnir:{name:'묠니르',parts:['hammer','battery'],damage:75,period:1.7,desc:'연쇄 번개 · 최대 5명에게 추가 피해 30'},
  slime_ball:{name:'슬라임볼',parts:['rubber_ball','glue'],damage:22,period:1.2,range:240,targets:5,desc:'최대 5명에게 튕기며 감속 장판 생성'},
- reflect_top:{name:'반사 팽이',parts:['spinning_top','pot_lid'],damage:20,period:.8,count:5,desc:'팽이 5개 · 팽이만 30% 확률로 피해 50% 반사 · 본체 피해 15% 감소'},
+ reflect_top:{name:'반사 팽이',parts:['spinning_top','pot_lid'],damage:14,period:.8,count:5,desc:'팽이 5개 · 팽이만 30% 확률로 피해 50% 반사 · 본체 피해 15% 감소'},
  magic_pitch:{name:'마구',parts:['baseball','boomerang'],damage:30,period:4,range:300,speed:115,get desc(){return Number((3*multiplier('zone_duration')).toFixed(2))+'초간 전진하며 최대 6명 흡입 · 초당 피해 30'}},
  bb_drone:{name:'비비탄 드론',parts:['bb','drone'],damage:22,period:.9,count:4,desc:'드론 4대가 각각 4방향으로 동시 발사'},
  aluminum_bat:{name:'알루미늄 배트',parts:['bat','frying_pan'],damage:52,period:.8,range:105,arc:120,desc:'전방 부채꼴 범위 타격 · 1초 스턴'}
@@ -1982,7 +1982,7 @@ for(const [k,lv] of Object.entries(levels)){
  const damage=w.damage;let target=targets[0];
  if(k==='magic_pitch')castPitch(target,damage);
  else if(['bb','baseball','boomerang','rubber_ball','slime_ball'].includes(k)){
- const size=(k==='boomerang'?Math.round(topSize*.75*1.05**(lv-1)):24)*multiplier('projectile_size');
+ const size=(k==='boomerang'?Math.round(40*1.1**(lv-1)):24)*multiplier('projectile_size');
  projectiles.push({kind:k,size,x:p.x,y:p.y-10,target,damage,t:2,age:0,seen:new Set(),left:w.targets||1,ox:p.x,oy:p.y});
  }else if(k==='lego'||k==='glue'){
   const duration=.22+dist(p,target)/1200;
