@@ -258,7 +258,7 @@ const storeRounds=[
   boss:{kind:'coin',name:'잔돈 빌런',hp:1500,defense:6,reduction:.10,speed:65}}
 ];
 let round=1,store=storeRounds[0],bossClock=0;
-const chapterRounds=n=>[storeRounds,cafeRounds,martRounds][n-1];
+const chapterRounds=n=>[storeRounds,cafeRounds,martRounds,streetRounds][n-1];
 const storeLabel=()=> 'STAGE '+stage+'-'+round+'  /  '+stages[stage-1].name;
 // Cumulative thresholds for shouter, hot, ice, then electric.
 const cafeRounds=[
@@ -275,7 +275,8 @@ const cafeRounds=[
 const stages=[
  {name:'편의점',label:'CONVENIENCE STORE',defense:{enemy:0,drunk:3,coin:0,boss:5},bossReduction:.1},
  {name:'카페',label:'CAFE',defense:{enemy:1,hot:0,ice:0,electric:2,boss:3},bossReduction:0},
- {name:'마트',label:'MART',defense:{sample:3,cart:5,thief:0,elite_enemy:6,boss:8},bossReduction:.1}
+ {name:'마트',label:'MART',defense:{sample:3,cart:5,thief:0,elite_enemy:6,boss:8},bossReduction:.1},
+ {name:'상점가',label:'SHOPPING STREET',defense:{},bossReduction:0}
 ];
 // Icon order matches the five-column shop atlas.
 const passives={
@@ -395,17 +396,48 @@ function buyUpgrade(k){
 const martRounds=[
  {count:450,xp:1.5,rate:1.03,elites:[30,60,90,120,150,150],
   mid:[.78,.93],late:[.67,.87],final:[.57,.82],
-  sample:[130,3,10],cart:[180,5,20],thief:[110,0,12],elite_enemy:[300,6,18],
+  sample:[115,3,10],cart:[155,5,20],thief:[95,0,12],elite_enemy:[300,6,18],
   boss:{kind:'sample',name:'시식 진상',hp:3000,defense:6,reduction:.15,speed:55,r:25}},
  {count:500,xp:1.8,rate:1.03,elites:[30,60,90,90,120,120,150,150,165],
   mid:[.75,.9],late:[.60,.85],final:[.50,.80],
-  sample:[165,4,12],cart:[225,6,23],thief:[140,1,14],elite_enemy:[375,7,21],
+  sample:[145,4,12],cart:[195,6,23],thief:[120,1,14],elite_enemy:[375,7,21],
   boss:{kind:'thief',name:'도적',hp:2500,defense:5,reduction:.05,speed:110,r:25}},
  {count:550,xp:2.25,rate:1.03,elites:[30,60,90,90,120,120,150,150,150,165,165,165],
   mid:[.70,.88],late:[.55,.80],final:[.45,.75],
-  sample:[195,5,13],cart:[270,7,26],thief:[165,2,16],elite_enemy:[450,8,23],
+  sample:[175,5,13],cart:[235,7,26],thief:[145,2,16],elite_enemy:[450,8,23],
   boss:{kind:'cart',name:'카트 빌런',hp:3500,defense:9,reduction:.20,speed:65,r:30}}
 ];
+// Chapter 4 · 4-1 stats [HP, defense, damage]. Scale HP to the nearest 5.
+const streetBase={enemy:[110,3,12],drunk:[220,6,13],coin:[130,2,9],
+ drink:[145,2,11],thief:[155,2,15]};
+const streetRounds=[
+ {kind:'enemy',name:'고성 진상',hp:4000,defense:7,reduction:.15,speed:70},
+ {kind:'thief',name:'도적',hp:3500,defense:6,reduction:.10,speed:110},
+ {kind:'coin',name:'잔돈 빌런',hp:5000,defense:8,reduction:.20,speed:65}
+].map((boss,i)=>{
+ const stats={};
+ for(const [type,[hp,def,damage]] of Object.entries(streetBase)){
+  stats[type]=[5*Math.round(hp*(100+25*i)/500),def+i,Math.round(damage*(100+15*i)/100)];
+ }
+ return {...stats,boss,count:500+i*50,rate:1.03,xp:martRounds[i].xp,elites:martRounds[i].elites,
+  eliteStats:{drunk:[400+100*i,7+i,20+3*i],drink:[300+75*i,4+i,[15,17,20][i]]}};
+});
+let eliteOrder=[];
+const randomDrink=()=>Math.random()<.5?'hot':'ice';
+function streetElites(n){
+ const drunks=Math.floor(n/2)+(n%2&&Math.random()<.5?1:0);
+ const order=Array.from({length:n},(_,i)=>i<drunks?'drunk':randomDrink());
+ for(let i=n-1;i>0;i--){
+  const j=Math.floor(Math.random()*(i+1));
+  [order[i],order[j]]=[order[j],order[i]];
+ }
+ return order;
+}
+function streetType(t,r){
+ if(!bossSpawned&&t<20)return 'enemy';
+ const [a,b,c,d]=bossSpawned?[.4,.6,.75,.9]:t<60?[.6,.8,.88,.95]:t<135?[.4,.6,.75,.9]:[.3,.5,.68,.85];
+ return r<a?'enemy':r<b?'drunk':r<c?'coin':r<d?randomDrink():'thief';
+}
 const martStats={
  sample:{r:15,speed:65,range:55,wind:.7,active:.2,recovery:1.3,arc:120},
  thief:{r:15,speed:100,range:46,wind:.2,active:.1,recovery:.7,hideWind:.2,arc:90},
@@ -417,7 +449,8 @@ const martBossMoves={
  thief:{range:120,wind:.5,distance:160,recovery:.8,damage:25,width:50,dash:500},
  cart:{range:Infinity,wind:.8,distance:400,recovery:0,damage:25,width:80,dash:250,specialDash:160}
 };
-const martSpec=e=>e.leader?martBossMoves[e.leader]:martStats[e.type];
+const streetDash={...martBossMoves.thief,damage:30};
+const martSpec=e=>stage===4&&e.leader==='thief'?streetDash:e.leader?martBossMoves[e.leader]:martStats[e.type];
 let eliteIndex=0;
 function martType(t,r){
  if(bossSpawned)return r<.8?'sample':r<.9?'cart':'thief';
@@ -461,7 +494,7 @@ function updateCart(e,s,dt,d,angle){
  const speed=e.special?s.specialDash:s.dash, duration=s.distance/speed;
  const step=speed*(Math.min(t,duration)-Math.max(0,t-dt));
  const edge=Math.min(dx>0?(W-e.r-e.x)/dx:dx<0?(e.r-e.x)/dx:Infinity,
-  dy>0?(H-e.r-e.y)/dy:dy<0?(playTop+actorSize(e.type)-e.r-e.y)/dy:Infinity);
+  dy>0?(H-e.r-e.y)/dy:dy<0?(playTop+actorSize(e.type,e.elite)-e.r-e.y)/dy:Infinity);
  const travel=Math.max(0,Math.min(step,edge));
  const x=p.x-e.x,y=p.y-e.y,along=x*dx+y*dy;
  if(!e.struck&&along>=-p.r&&along<=travel+p.r&&Math.abs(x*dy-y*dx)<=s.width/2+p.r){
@@ -598,7 +631,7 @@ function drawMartActor(e,size){
 }
 function drawLanes(){
  for(const e of enemies){
-  if(e.phase!=='windUp'||!martSpec(e).dash)continue;
+  if(e.phase!=='windUp'||!martSpec(e)?.dash)continue;
   const s=martSpec(e),length=s.distance;
   ctx.save();ctx.beginPath();ctx.rect(0,playTop,W,H-playTop);ctx.clip();
   ctx.translate(e.x,e.y);ctx.rotate(e.aim);
@@ -626,7 +659,7 @@ function selectStage(n,step=1){
  previousTime=step===1?0:previousTime+time;
  stageKills=step===1?0:kills;
  stageGold=gold;clearBonus=0;
- stage=n;eliteIndex=0;spills=[];volley=null;
+ stage=n;eliteIndex=0;eliteOrder=n===4?streetElites(store.elites.length):[];spills=[];volley=null;
  if(lab)return;
 
  const current=stages[n-1];
@@ -698,9 +731,14 @@ function startVolley(e){
  volley={x:e.x,y:e.y-46,cups,land:time+.5};
  e.specialUntil=time+.5;e.nextThrow+=6;e.aim=Math.atan2(p.y-e.y,p.x-e.x);
 }
+const eliteThrow={range:300,wind:1,active:.2,recovery:2};
+const isDrink=type=>type==='hot'||type==='ice';
+function leaveDrinkPool(s){
+ if(s.pool&&!s.reflected)spills.push({x:s.x,y:s.y,kind:s.kind,end:time+3});
+}
 function fireCafeShot(e,spec){
  const wave=e.type==='boss',speed=wave?145:180;
- shots.push({kind:wave?'wave':e.type,x:e.x,y:e.y,vx:Math.cos(e.aim)*speed,vy:Math.sin(e.aim)*speed,
+ shots.push({kind:wave?'wave':e.type,pool:e.elite,x:e.x,y:e.y,vx:Math.cos(e.aim)*speed,vy:Math.sin(e.aim)*speed,
   aim:e.aim,damage:e.damage??spec.damage,r:wave?5:8,t:wave?2.5:2,age:0});
 }
 function waveTouches(s){
@@ -823,7 +861,7 @@ function prepareSprite(key,image){
  brush.drawImage(image,0,0,buffer.width,buffer.height);
  return buffer;
 }
-async function loadAssets(){let entries=[...['cart','sample','thief'].map(k=>['mart_'+k,'assets/mart/'+k+'.png']),...cafeFiles.map(k=>['cafe_'+k,'assets/cafe/'+k+'.png']),...['blue_wave','chain_lightning','tornado'].map(k=>[k,'assets/effects/'+k+'.png']),['bottle','assets/enemy_motion/bottle.png'],...['enemy','drunk','coin'].map(k=>[k+'_motion','assets/enemy_motion/'+k+'_atlas.png']),...Object.entries(paths).map(([k,v])=>[k,base+v]),...[...Object.keys(CONFIG.weapons),...Object.keys(supports),'bb_pellet','sound_wave','first_aid','field_gold','field_xp','field_energy_drink','field_magnet','lego_zone','glue_zone','lego_box'].map(k=>[k,icons+k+'.png'])];
+async function loadAssets(){let entries=[['streetShops','assets/street_shops.png'],['streetRoad','assets/street_road.png'],...['cart','sample','thief'].map(k=>['mart_'+k,'assets/mart/'+k+'.png']),...cafeFiles.map(k=>['cafe_'+k,'assets/cafe/'+k+'.png']),...['blue_wave','chain_lightning','tornado'].map(k=>[k,'assets/effects/'+k+'.png']),['bottle','assets/enemy_motion/bottle.png'],...['enemy','drunk','coin'].map(k=>[k+'_motion','assets/enemy_motion/'+k+'_atlas.png']),...Object.entries(paths).map(([k,v])=>[k,base+v]),...[...Object.keys(CONFIG.weapons),...Object.keys(supports),'bb_pellet','sound_wave','first_aid','field_gold','field_xp','field_energy_drink','field_magnet','lego_zone','glue_zone','lego_box'].map(k=>[k,icons+k+'.png'])];
  const status=$('status');
  const pending=new Set(entries.map(([key])=>key));
  const failed=[];
@@ -898,11 +936,11 @@ const chapterPins=[
  ['편의점','convenience',25.8,20.6],
  ['카페','cafe',86,20.6],
  ['마트','mart',23,64],
- ['길거리','shopping_street',85,64],
+ ['상점가','shopping_street',85,64],
  ['호텔','hotel',54.5,30]
 ];
 // Add a chapter here only when its enemies and bosses ship.
-const releasedChapters=new Set([1,2,3]);
+const releasedChapters=new Set([1,2,3,4]);
 const clearedChapters=new Set(Array.isArray(saved.cleared)?saved.cleared:[]);
 for(let n=1;n<=chapterPins.length;n++){
  try{if(localStorage.getItem('block-consumer.clear.'+n)==='yes')clearedChapters.add(n)}catch{}
@@ -976,8 +1014,8 @@ function dronePositions(count){
   return {x:clamp(p.x+Math.cos(angle)*48,18,W-18),y:clamp(p.y-39+Math.sin(angle)*29,playTop+18,H-18)};
  });
 }
-function actorSize(type){return type==='boss'||type==='elite_enemy'?96:type==='cart'?80:64}
-function move(a,dx,dy){let x=clamp(a.x+dx,a.r,W-a.r),y=clamp(a.y+dy,playTop+actorSize(a.type)-a.r,H-a.r);if(!blocked(x,a.y,a.r))a.x=x;if(!blocked(a.x,y,a.r))a.y=y}
+function actorSize(type,elite=false){return elite||type==='boss'||type==='elite_enemy'?96:type==='cart'?80:64}
+function move(a,dx,dy){let x=clamp(a.x+dx,a.r,W-a.r),y=clamp(a.y+dy,playTop+actorSize(a.type,a.elite)-a.r,H-a.r);if(!blocked(x,a.y,a.r))a.x=x;if(!blocked(a.x,y,a.r))a.y=y}
 // Separate live enemies without changing combat hitboxes.
 const crowdGap=28,crowdStride=Math.ceil(W/crowdGap)+2;
 const crowdCells=Array.from({length:crowdStride*(Math.ceil(H/crowdGap)+2)},()=>[]);
@@ -1018,7 +1056,7 @@ function separateBoss(){
  const size=actorSize(boss.type),bottom=boss.y+boss.r;
  for(const e of enemies){
   if(e.dead||e.invulnerable||e===boss||(e.type==='cart'&&e.phase==='attack'))continue;
-  const h=actorSize(e.type),gap=(size+h)/2;
+  const h=actorSize(e.type,e.elite),gap=(size+h)/2;
   const left=boss.x-gap,right=boss.x+gap,above=bottom-size-e.r,below=bottom+h-e.r;
   if(e.x<=left||e.x>=right||e.y<=above||e.y>=below)continue;
   // At a wall choose the closest exit still inside the playable area.
@@ -1031,16 +1069,17 @@ function separateBoss(){
  }
 }
 function normalEnemyType(seconds,roll=Math.random()){
+ if(stage===4)return streetType(seconds,roll);
  if(stage===3)return martType(seconds,roll);
  if(stage===2)return cafeType(seconds,roll);
  if(!bossSpawned&&seconds<20)return 'enemy';
  const [first,second]=bossSpawned?store.adds:seconds<60?store.mid:store.late;
  return roll<first?'enemy':roll<second?'drunk':'coin';
 }
-function spawnEnemy(boss=false,variant){
+function spawnEnemy(boss=false,variant,elite=false){
  const type=variant||(boss?'boss':normalEnemyType(time));
- const mart=stage===3?martStats[type]:null,r=boss?(store.boss.r??25):(mart?.r??15);
- const inset=Math.max(22,r),minY=playTop+actorSize(type)-r;
+ const mart=stage===3||type==='thief'?martStats[type]:null,r=boss?(store.boss.r??25):elite?22:(mart?.r??15);
+ const inset=Math.max(22,r),minY=playTop+actorSize(type,elite)-r;
  let x,y;
  for(let i=0;i<30;i++){
   const edge=Math.floor(Math.random()*3);
@@ -1050,17 +1089,17 @@ function spawnEnemy(boss=false,variant){
   if(i===29)return false;
  }
  const leader=boss?(lab?storeRounds[1]:store).boss:null;
- const unit=!boss?store[type==='hot'||type==='ice'?'drink':type]:null;
+ const unit=boss?null:elite?store.eliteStats[isDrink(type)?'drink':type]:store[isDrink(type)?'drink':type];
  const hp=leader?.hp??unit[0];
  const rules=stages[stage-1];
- enemies.push({x,y,r,hp,max:hp,type,
+ enemies.push({x,y,r,hp,max:hp,type,elite,
   defense:leader?.defense??unit?.[1]??rules.defense[type]??0,damageReduction:leader?.reduction??(boss?rules.bossReduction:0),
   damage:unit?.[2],leader:leader?.kind,spawnTime:time,summons:0,
-  bossReinforcement:bossSpawned&&!boss,speed:leader?leader.speed:mart?mart.speed:stage===2?cafeSpec(type).speed:{enemy:80,drunk:48,coin:65,boss:65}[type],phase:"move",aim:0,nextThrow:boss?time+(stage===2?6:bossThrow.period):Infinity,normalThrows:0});return true}
+  bossReinforcement:bossSpawned&&!boss,speed:leader?leader.speed:mart?mart.speed:stage===2||isDrink(type)?cafeSpec(type).speed:{enemy:80,drunk:48,coin:65,boss:65}[type],phase:"move",aim:0,nextThrow:boss?time+(stage===2?6:bossThrow.period):Infinity,normalThrows:0});return true}
 const dropSizes={xp:16,gold:18,first_aid:30,magnet:30,energy_drink:30};
 function dropLoot(e,rewardOnly=false){
  if(lab||e.unrewarded)return;
- if(e.type==='elite_enemy'){
+ if(e.elite||e.type==='elite_enemy'){
   drops.push({x:e.x,y:e.y,kind:'xp',amount:7.5},{x:e.x+(e.x>W-42?-22:22),y:e.y,kind:'gold',amount:10});
   if(!rewardOnly){
    const roll=Math.random(),kind=roll<.1?'first_aid':roll<.15?'magnet':roll<.25?'energy_drink':null;
@@ -1525,8 +1564,8 @@ const bossDelay=3;
 function updateSpawns(dt=0){
  const count=store.count;
  if(lab)return lab.populate();
- while(stage===3&&time+1e-9>=store.elites[eliteIndex]){
-  if(!spawnEnemy(false,'elite_enemy'))return;
+ while(store.elites&&time+1e-9>=store.elites[eliteIndex]){
+  if(!spawnEnemy(false,stage===4?eliteOrder[eliteIndex]:'elite_enemy',stage===4))return;
   eliteIndex++;
  }
  // Integrate a linear spawn rate while preserving the total at progress 1.
@@ -1541,12 +1580,12 @@ function updateSpawns(dt=0){
  if(elapsed<bossDelay)return;
  if(!bossSpawned)bossSpawned=spawnEnemy(true);
  if(!bossSpawned)return;
- if(stage===1){
+ if(stage===1||stage===4){
   if(round===3&&enemies.some(e=>e.type==='boss'&&e.pattern==='summon'))return;
   bossClock+=dt;
  }
  const rate=store.rate;
- const extra=Math.floor((stage===1?bossClock:elapsed-bossDelay)*rate);
+ const extra=Math.floor((stage===1||stage===4?bossClock:elapsed-bossDelay)*rate);
  if(spawned<count+extra&&enemies.length<100&&spawnEnemy())spawned++;
 }
 const enemyAttacks={
@@ -1605,10 +1644,13 @@ const storePatterns={
  summon:{wind:1.5,active:0,recovery:1}
 };
 function callReinforcements(e){
+ const wave=stage===4
+  ?[['enemy',4+2*e.summons],['drunk',2+2*e.summons],['coin',2+2*e.summons],['drink',2+2*e.summons],['thief',2]]
+  :[['enemy',4],['drunk',2]];
  e.summons++;
- for(const [type,count] of [['enemy',4],['drunk',2]]){
+ for(const [type,count] of wave){
   for(let j=0;j<count;j++){
-   if(spawnEnemy(false,type))enemies.at(-1).unrewarded=true;
+   if(spawnEnemy(false,type==='drink'?randomDrink():type))enemies.at(-1).unrewarded=true;
   }
  }
 }
@@ -1617,15 +1659,23 @@ const ragePatterns={
  shout:{...storePatterns.shout,wind:1.2},
  fire:{wind:1.2,active:.2,recovery:1.5,damage:20}
 };
+const streetPatterns={
+ ...storePatterns,melee:{...ragePatterns.melee,damage:25},shout:{...ragePatterns.shout,damage:30},
+ fire:{...ragePatterns.fire,range:300,damage:25},toss:{...storePatterns.toss,damage:30},
+ spray:{...storePatterns.spray,damage:25}
+};
 function updateStoreLeader(e,dt,d,angle){
  const rage=e.leader==='rage',shouter=rage||e.leader==='enemy';
- const patterns=rage?ragePatterns:storePatterns;
+ const patterns=stage===4?streetPatterns:rage?ragePatterns:storePatterns;
  if(e.phase==='move'){
   e.aim=angle;
   const age=time-e.spawnTime;
-  if(rage&&age+1e-9>=(e.nextFire??5)){
+  if(stage===4&&shouter){
+   if(d>patterns.fire.range)return followMartTarget(e,angle,d,dt,e.speed);
+   e.pattern=d<=patterns.melee.range?'melee':d<=patterns.shout.range?'shout':'fire';
+  }else if(rage&&age+1e-9>=(e.nextFire??5)){
    e.pattern='fire';e.nextFire=age+8;
-  }else if(!shouter&&e.hp<=[1050,450][e.summons])e.pattern='summon';
+  }else if(!shouter&&e.hp<=e.max*[.7,.3][e.summons])e.pattern='summon';
   else if(age+1e-9>=(e.nextSpecial??(shouter?5:6))){
    e.pattern=shouter?'shout':'spray';
    e.nextSpecial=age+(rage?7:shouter?6.5:8);
@@ -1683,7 +1733,7 @@ function drawShout(e){
   brush.filter='url(#enemyWaveTint)';
   brush.drawImage(source,0,0);
  }
- const spec=e.leader==='rage'?ragePatterns.shout:storePatterns.shout,casting=e.phase==='windUp';
+ const spec=stage===4?streetPatterns.shout:e.leader==='rage'?ragePatterns.shout:storePatterns.shout,casting=e.phase==='windUp';
  const t=clamp(casting?e.elapsed/spec.wind:(e.elapsed-spec.wind)/spec.active,0,1);
  const radius=spec.range*(casting?.65+.24*t:.89+.11*Math.min(1,t*3));
  ctx.translate(e.x,e.y);ctx.rotate(e.aim);
@@ -1741,9 +1791,13 @@ function drawCross(e){
 }
 function updateEnemy(e,dt){
  if(e.dead||e.stun>time)return;
- const spec=e.leader==='electric'?spinSpec:stage===3?martSpec(e):stage===2?cafeSpec(e.type):enemyAttacks[e.type],d=dist(e,p);
+ let spec=stage===4?(e.type==='thief'||e.leader==='thief'?martSpec(e):isDrink(e.type)?cafeStats.drink:enemyAttacks[e.type]):e.leader==='electric'?spinSpec:stage===3?martSpec(e):stage===2?cafeSpec(e.type):enemyAttacks[e.type],d=dist(e,p);
  const angle=Math.atan2(p.y-e.y,p.x-e.x);
- if(stage===3&&martAction(e,spec,dt,d,angle))return;
+ if((stage===3||e.type==='thief'||e.leader==='thief')&&martAction(e,spec,dt,d,angle))return;
+ if(e.elite&&e.type==='drunk'){
+  if(e.phase==='move')e.throwBottle=d>=180&&d<=300;
+  if(e.throwBottle)spec=eliteThrow;
+ }
  if(e.type==='boss'){
   if(['rage','enemy','coin'].includes(e.leader))return updateStoreLeader(e,dt,d,angle);
   if(stage===1)updateBossThrows(e,angle);
@@ -1792,7 +1846,11 @@ function updateEnemy(e,dt){
   }
   return;
  }
- if(stage===2&&e.type!=='enemy'){
+ if(e.throwBottle){
+  shots.push({kind:'eliteBottle',x:e.x,y:e.y,vx:280*Math.cos(e.aim),vy:280*Math.sin(e.aim),damage:e.damage,r:9,t:2,age:0});
+  e.struck=true;return;
+ }
+ if(isDrink(e.type)||e.leader==='drink'){
   fireCafeShot(e,spec);e.struck=true;return;
  }
  if(e.type==='coin'){
@@ -1808,8 +1866,8 @@ function updateEnemy(e,dt){
 }
 const poseColumn={move:0,windUp:1,attack:2,recovery:3};
 function drawEnemy(e,size,fallback){
- if(stage===3&&e.type!=='elite_enemy')return drawMartActor(e,size);
- if(stage===2&&e.type!=='enemy'&&e.leader!=='rage')return drawCafeActor(e,size);
+ if((stage===3&&e.type!=='elite_enemy')||e.type==='thief'||e.leader==='thief')return drawMartActor(e,size);
+ if(isDrink(e.type)||isElectric(e)||e.leader==='drink')return drawCafeActor(e,size);
  const kind=e.type==='elite_enemy'?'enemy':e.type==='boss'?(e.leader==='rage'?'enemy':e.leader||'drunk'):e.type;
  const sheet=asset(kind+'_motion');
  if(!sheet)return sprite(fallback,e.x-size/2,e.y-size+e.r,size,size,'#b9574c');
@@ -1841,7 +1899,7 @@ function update(dt){
     const end=$('chapterEnd'),locationName=stages[stage-1].name;
     end.querySelector('small').textContent='CHAPTER '+stage+'　/　'+locationName;
     $('endTitle').textContent=locationName+' 의뢰 완료';
-    end.querySelector('p').textContent=stage===1?originalEnd:stage===3?'카트 빌런을 제압했다. 손님들이 다시 마트 통로를 오갈 수 있게 됐다.':'마지막 음료 빌런까지 제압했다. 카페에 다시 커피 향이 가득하다.';
+    end.querySelector('p').textContent=stage===1?originalEnd:stage===4?'잔돈 빌런과 몰려든 진상들을 모두 제압했다. 상점가에 다시 활기가 돌아왔다.':stage===3?'카트 빌런을 제압했다. 손님들이 다시 마트 통로를 오갈 수 있게 됐다.':'마지막 음료 빌런까지 제압했다. 카페에 다시 커피 향이 가득하다.';
     try{localStorage.setItem('block-consumer.clear.'+stage,'yes')}catch{}
     ended=true;
     $('chapterEnd').showModal();
@@ -1855,7 +1913,7 @@ function update(dt){
   p.shieldTimer+=dt;
   if(p.shieldTimer>=10-1e-9){p.shield=shieldMax;p.shieldTimer=0}
  }
- if(stage===2)updateCafeHazards();
+ if(stage===2||stage===4)updateCafeHazards();
  const speed=CONFIG.speed*(p.chillUntil>time?0.8:1)*(1+(bonus('move_speed')+supportValue('sneakers'))/100);
  p.swing=Math.max(0,(p.swing||0)-dt);p.inv-=dt;let dx=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft')),dy=Number(keys.has('s')||keys.has('arrowdown'))-Number(keys.has('w')||keys.has('arrowup'));if(dx||dy){p.dir=Math.abs(dx)>Math.abs(dy)?dx>0?'right':'left':dy>0?'player':'back';let n=Math.hypot(dx,dy);move(p,dx/n*speed*dt,dy/n*speed*dt)}updateSpawns(dt);
 for(const e of enemies)updateEnemy(e,dt);
@@ -1863,7 +1921,7 @@ separateCrowd(dt);
 separateBoss();
 for(const s of shots){
  s.x+=s.vx*dt;s.y+=s.vy*dt;s.t-=dt;s.age+=dt;
- if(blocked(s.x,s.y,3)||s.t<=0){s.t=0;continue}
+ if(blocked(s.x,s.y,3)||s.t<=0){if(s.t<=0)leaveDrinkPool(s);s.t=0;continue}
  if(s.kind==='fire'){
   if(dist(s,p)<p.r+s.r){if(hurt(s.damage))inflict('fire');s.t=0}
   continue;
@@ -1890,7 +1948,7 @@ for(const s of shots){
  }else if(dist(s,p)<p.r+s.r){
   if(s.kind!=='bottle'&&s.kind!=='bossCoin'&&!levels.reflect_top&&supportLevels.pot_lid&&Math.random()<supportValue('pot_lid')/100){
    s.reflected=true;s.damage*=.5;s.vx*=-1;s.vy*=-1;s.t=2;
-  }else{if(hurt(s.damage)&&stage===2)inflict(s.kind);s.t=0}
+  }else{if(hurt(s.damage)&&isDrink(s.kind))inflict(s.kind);leaveDrinkPool(s);s.t=0}
  }
 }
 shots=shots.filter(s=>s.t>0);
@@ -2179,6 +2237,24 @@ function drawPlayer(id,x,y,size){
  tint.globalCompositeOperation='source-over';
  ctx.drawImage(tintCanvas,x,y);
 }
+function paintStreet(g){
+ const shops=images.get('streetShops'),road=images.get('streetRoad');
+ g.fillStyle='#47495c';g.fillRect(0,0,W,H);
+ if(shops)g.drawImage(shops,0,0,W,playTop);
+ if(!road)return;
+ const h=H-playTop;
+ g.drawImage(road,0,playTop,W,h);
+ // Extend the sidewalk around both side spawn strips using the same paving texture.
+ const strip=70;
+ for(const x of [0,W-strip]){
+  g.save();
+  g.translate(x===0?0:W,x===0?H:playTop);
+  g.rotate(x===0?-Math.PI/2:Math.PI/2);
+  g.drawImage(road,0,0,road.width*h/W,road.height*strip/h,0,0,h,strip);
+  g.fillStyle='#666175';g.fillRect(0,strip-3,h,3);
+  g.restore();
+ }
+}
 function paintMart(ctx){
  ctx.fillStyle='#d4d9de';ctx.fillRect(0,0,W,H);
  for(let y=playTop;y<H;y+=48)for(let x=0;x<W;x+=48){
@@ -2212,7 +2288,8 @@ let paintedStage=0,paintedImages=-1;
 function drawBackground(){
  // An asset may complete after the loading timeout.
  if(paintedStage!==stage||paintedImages!==images.size){
-  if(stage===3)paintMart(sceneryCtx);
+  if(stage===4)paintStreet(sceneryCtx);
+  else if(stage===3)paintMart(sceneryCtx);
   else if(stage===2)paintCafe(sceneryCtx);
   else paintStore(sceneryCtx);
   paintedStage=stage;paintedImages=images.size;
@@ -2221,10 +2298,10 @@ function drawBackground(){
 }
 function draw(){
  drawBackground();
- if(stage===2)drawCafeHazards();
- if(stage===3)drawLanes();
+ if(stage===2||stage===4)drawCafeHazards();
+ if(stage===3||stage===4)drawLanes();
  if(bossSpawned)drawStoreWarning();
- drawGroundZones();drawLoot();let actors=[...enemies,...flying,p].sort((a,b)=>a.y-b.y);for(const e of actors){let is=e===p,id=is?p.dir:e.type==='boss'?'drunk':e.type;if(is&&!asset(id))id='player';if(is&&p.swing>0)id=p.dir==='left'?'player_attack_left':'player_attack_right';if(!is&&e.type==='enemy')id=p.x<e.x?'shouter_left':'shouter_right';let size=actorSize(e.type);ctx.globalAlpha=is&&p.inv>0&&Math.floor(p.inv*15)%2?.45:1;if(is&&p.feedback&&time-p.feedback.at<.12)ctx.globalAlpha=1;if(is)drawPlayer(id,e.x-size/2,e.y-size+e.r,size);else drawEnemy(e,size,id);ctx.globalAlpha=1;if(!is&&!e.dead&&!e.invulnerable){ctx.fillStyle='#30383a';ctx.fillRect(e.x-17,e.y+e.r-size-9,34,4);ctx.fillStyle='#ee795c';ctx.fillRect(e.x-17,e.y+e.r-size-9,34*e.hp/e.max,4)}}
+ drawGroundZones();drawLoot();let actors=[...enemies,...flying,p].sort((a,b)=>a.y-b.y);for(const e of actors){let is=e===p,id=is?p.dir:e.type==='boss'?'drunk':e.type;if(is&&!asset(id))id='player';if(is&&p.swing>0)id=p.dir==='left'?'player_attack_left':'player_attack_right';if(!is&&e.type==='enemy')id=p.x<e.x?'shouter_left':'shouter_right';let size=actorSize(e.type,e.elite);ctx.globalAlpha=is&&p.inv>0&&Math.floor(p.inv*15)%2?.45:1;if(is&&p.feedback&&time-p.feedback.at<.12)ctx.globalAlpha=1;if(is)drawPlayer(id,e.x-size/2,e.y-size+e.r,size);else drawEnemy(e,size,id);ctx.globalAlpha=1;if(!is&&!e.dead&&!e.invulnerable){ctx.fillStyle='#30383a';ctx.fillRect(e.x-17,e.y+e.r-size-9,34,4);ctx.fillStyle='#ee795c';ctx.fillRect(e.x-17,e.y+e.r-size-9,34*e.hp/e.max,4)}}
 drawZoneThrows();
 if(levels.reflect_top)for(let i=0;i<combos.reflect_top.count;i++){
  const pos=topPosition(i,combos.reflect_top.count);
@@ -2283,7 +2360,7 @@ for(const s of shots){
  }
  if(s.kind==='wave'){drawDrinkWave(s);continue}
  if(s.kind==='hot'||s.kind==='ice'){drawCup(s.x,s.y,s.kind,s.reflected);continue}
- if(s.kind==='bottle'){
+ if(s.kind==='bottle'||s.kind==='eliteBottle'){
   ctx.save();
   ctx.translate(Math.round(s.x),Math.round(s.y));
   ctx.rotate(s.age*6*Math.PI);
@@ -2291,7 +2368,7 @@ for(const s of shots){
   ctx.restore();
   continue;
  }
- ctx.fillStyle=s.reflected?'#89ffdf':'#e9bc4d';ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,7);ctx.fill()}if(stage===2)drawCafeEffects();drawUltimate();for(const e of effects){if(e.kind==='bolt'){drawBolt(e);continue}if(e.kind==='sweep'){if(rangeToggle.checked)drawSweep(e);continue}if(e.kind==='sound_wave'){drawWave(e);continue}ctx.strokeStyle='#fff0a0';ctx.fillStyle=e.color||'#fff';if(e.r){ctx.beginPath();ctx.arc(e.x,e.y,e.r,0,7);ctx.stroke()}else{if(asset('impact')&&e.t>.22)ctx.drawImage(asset('impact'),e.x-24,e.y-40,48,48);ctx.font='bold 15px sans-serif';ctx.fillText(e.text,e.x-15,e.y-28-(.35-e.t)*40)}}drawHitFeedback();
+ ctx.fillStyle=s.reflected?'#89ffdf':'#e9bc4d';ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,7);ctx.fill()}if(stage===2||stage===4)drawCafeEffects();drawUltimate();for(const e of effects){if(e.kind==='bolt'){drawBolt(e);continue}if(e.kind==='sweep'){if(rangeToggle.checked)drawSweep(e);continue}if(e.kind==='sound_wave'){drawWave(e);continue}ctx.strokeStyle='#fff0a0';ctx.fillStyle=e.color||'#fff';if(e.r){ctx.beginPath();ctx.arc(e.x,e.y,e.r,0,7);ctx.stroke()}else{if(asset('impact')&&e.t>.22)ctx.drawImage(asset('impact'),e.x-24,e.y-40,48,48);ctx.font='bold 15px sans-serif';ctx.fillText(e.text,e.x-15,e.y-28-(.35-e.t)*40)}}drawHitFeedback();
  const charged=p.charge>=100;
  const meter=$('charge');
  if(charged&&!meter.classList.contains('charged'))tone(650,1100,.18,.09);
