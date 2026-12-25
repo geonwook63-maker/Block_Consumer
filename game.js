@@ -163,7 +163,7 @@ function advancePitch(q,dt){
    hit(e,q.damage,'magic_pitch');
    q.caught.set(e,q.age+1);
   }
-  if(e.dead||e.invulnerable||e.type==='boss'||(e.type==='cart'&&e.phase==='attack'))continue;
+  if(e.dead||e.invulnerable||e.type==='boss'||((e.type==='cart'||e.type==='bell')&&e.phase==='attack'))continue;
   const pull=Math.min(1,180*dt/Math.max(1,dist(e,q)));
   move(e,(q.x-e.x)*pull,(q.y-e.y)*pull);
  }
@@ -258,7 +258,7 @@ const storeRounds=[
   boss:{kind:'coin',name:'잔돈 빌런',hp:1500,defense:6,reduction:.10,speed:65}}
 ];
 let round=1,store=storeRounds[0],bossClock=0;
-const chapterRounds=n=>[storeRounds,cafeRounds,martRounds,streetRounds][n-1];
+const chapterRounds=n=>[storeRounds,cafeRounds,martRounds,streetRounds,hotelRounds][n-1];
 const storeLabel=()=> 'STAGE '+stage+'-'+round+'  /  '+stages[stage-1].name;
 // Cumulative thresholds for shouter, hot, ice, then electric.
 const cafeRounds=[
@@ -276,7 +276,8 @@ const stages=[
  {name:'편의점',label:'CONVENIENCE STORE',defense:{enemy:0,drunk:3,coin:0,boss:5},bossReduction:.1},
  {name:'카페',label:'CAFE',defense:{enemy:1,hot:0,ice:0,electric:2,boss:3},bossReduction:0},
  {name:'마트',label:'MART',defense:{sample:3,cart:5,thief:0,elite_enemy:6,boss:8},bossReduction:.1},
- {name:'상점가',label:'SHOPPING STREET',defense:{},bossReduction:0}
+ {name:'상점가',label:'SHOPPING STREET',defense:{},bossReduction:0},
+ {name:'호텔',label:'HOTEL',defense:{},bossReduction:0}
 ];
 // Icon order matches the five-column shop atlas.
 const passives={
@@ -444,13 +445,123 @@ const martStats={
  elite_enemy:{r:22,speed:80,range:70,wind:.7,active:.2,recovery:1.2,arc:120},
  cart:{r:20,speed:60,range:200,wind:1,distance:240,recovery:2,width:60,dash:400}
 };
+// 호텔 · 일반 적 [체력, 방어력, 피해량]. 미정인 보스와 엘리트는 임시 수치.
+const hotelRounds=[
+ {enemy:[135,4,14],drunk:[265,7,16],coin:[160,3,11],drink:[175,3,13],thief:[190,3,18],
+  eliteStats:{elite_enemy:[450,8,23],drink:[450,6,20]},
+  boss:{kind:'coin',name:'잔돈',hp:5000,defense:8,reduction:.2,speed:65}},
+ {enemy:[170,5,16],coin:[200,4,13],maid:[195,4,17],spray:14,bell:[295,8,32],waiter:[180,3,20],
+  eliteStats:{chef:[550,8,24],manager:[450,6,20]},
+  boss:{kind:'captain',name:'식음 팀장',hp:5500,defense:9,reduction:.15,speed:85,tray:32,plate:24}},
+ {maid:[235,5,20],spray:16,bell:[355,9,36],waiter:[220,4,22],front:[205,6,18],guard:[385,11,26],
+  eliteStats:{chef:[660,9,28],manager:[540,7,23]},
+  boss:{kind:'director',name:'총지배인',hp:6000,defense:10,reduction:.2,speed:0,office:26}}
+].map((data,i)=>({...data,count:550+50*i,rate:i===2?0:1.03,xp:martRounds[i].xp,elites:martRounds[i].elites}));
+let hotelQueue=[];
+function hotelGroup(counts){
+ const group=[];
+ for(const [type,n] of Object.entries(counts))for(let i=0;i<n;i++)group.push(type==='drink'?randomDrink():type);
+ for(let i=group.length-1;i>0;i--){
+  const j=Math.floor(Math.random()*(i+1));
+  [group[i],group[j]]=[group[j],group[i]];
+ }
+ return group;
+}
+function prepareHotel(){
+ const n=store.elites.length,a=Math.floor(n/2);
+ eliteOrder=hotelGroup(round===1?{elite_enemy:a,drink:n-a}:{chef:a,manager:n-a});
+ // Partition the 650 spawns by the same ramp used in updateSpawns.
+ if(round===3){
+  const end=t=>spawnTarget(store.count,t);
+  const first=end(20),mid=end(60),late=end(135);
+  hotelQueue=[...Array(first).fill('front'),
+   ...hotelGroup({front:mid-first-44,waiter:18,maid:18,guard:4,bell:4}),
+   ...hotelGroup({front:late-mid-194,waiter:66,maid:66,guard:31,bell:31}),
+   ...hotelGroup({front:650-late-152,waiter:46,maid:46,guard:30,bell:30})];
+ }else hotelQueue=round===2?hotelGroup({enemy:180,coin:120,maid:100,bell:100,waiter:100}):[];
+}
+const hotelMoves={
+ maid:{speed:70,range:70,arc:20,wind:.5,active:.1,recovery:1},
+ spray:{range:130,arc:120,wind:.8,active:.3,recovery:1.5},
+ bell:martStats.cart,
+ waiter:{speed:60,range:220,wind:.8,active:.1,recovery:2,shot:'plate'},
+ front:{speed:90,range:46,arc:70,wind:.45,active:.1,recovery:.9},
+ guard:{speed:55,r:20,range:70,arc:120,wind:.8,active:.2,recovery:1.5},
+ chef:{speed:75,range:80,arc:150,wind:.7,active:.2,recovery:1.3,stun:.2},
+ manager:{speed:65,range:250,wind:.8,active:.1,recovery:1.5,shot:'pen'},
+ elite_enemy:martStats.elite_enemy
+};
+function hotelBuffs(){
+ const managers=[];
+ for(const e of enemies){
+  e.boosted=!!e.staff;
+  if(e.type==='manager'&&!e.dead&&e.hp<=e.max/2)managers.push(e);
+ }
+ for(const m of managers){
+  const near=enemies.filter(e=>!e.dead&&!e.elite&&!e.boosted&&e.type!=='boss'&&dist(m,e)<=200);
+  near.sort((a,b)=>dist(m,a)-dist(m,b));
+  for(const e of near.slice(0,5))e.boosted=true;
+ }
+ for(const e of enemies)if(e.baseSpeed!=null)e.speed=e.baseSpeed*(e.boosted?1.2:1);
+}
+function hotelShot(e,kind,damage,angle=e.aim){
+ const speed=kind==='plate'||kind==='cutlery'?300:260;
+ shots.push({kind,x:e.x,y:e.y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,
+  age:0,t:kind==='office'?3:2,r:kind==='plate'?12:8,damage});
+}
+function hotelHit(damage,stun){
+ if(hurt(damage)&&stun&&!(p.stunSafe>time)){
+  p.stunnedUntil=time+stun;p.stunSafe=p.stunnedUntil+1;
+ }
+}
+function callStaff(){
+ for(const type of ['front','maid','bell','waiter','guard','front','maid','waiter']){
+  const cap=['bell','guard'].includes(type)?1:2;
+  if(enemies.filter(e=>e.staff&&!e.dead&&e.type===type).length>=cap)continue;
+  if(spawnEnemy(false,type)){
+   const e=enemies.at(-1);
+   e.staff=e.unrewarded=e.boosted=true;e.speed=e.baseSpeed*1.2;
+  }
+ }
+}
+function hotelBoss(e,dt,d,angle){
+ const director=e.leader==='director',age=time-e.spawnTime;
+ if(director&&age>=(e.nextCall??5)){
+  e.nextCall=(e.nextCall??5)+12;e.pattern='staff';e.phase='windUp';e.elapsed=0;e.struck=false;
+ }
+ if(e.phase==='move'){
+  if(!director&&d>300)return followMartTarget(e,angle,d,dt,e.speed);
+  e.pattern=director?'office':d<=90?'tray':'cutlery';
+  e.aim=angle;e.elapsed=0;e.phase='windUp';e.struck=false;e.ticks=0;
+ }
+ const k=e.pattern;
+ const [wind,active,recovery]=k==='staff'?[1.5,0,1]:k==='office'?[.8,.1,1.5]:k==='tray'?[.7,.2,1.3]:[.5,.9,1.5];
+ e.elapsed+=dt;
+ const t=e.elapsed-wind+1e-9;
+ if(k==='cutlery'&&t<active){
+  e.aim=angle;
+  if(d>90)followMartTarget(e,angle,d,dt,e.speed*.75);
+ }
+ if(t<0)return;
+ if(k==='cutlery'){
+  if(e.ticks<3&&t>=e.ticks*.4){hotelShot(e,k,store.boss.plate,angle);e.ticks++}
+ }else if(!e.struck){
+  if(k==='staff')callStaff();
+  else if(k==='office')for(const offset of [-1,0,1])hotelShot(e,k,store.boss.office,e.aim+offset*Math.PI/12);
+  else if(t<active&&d<=90&&Math.cos(angle-e.aim)>=Math.cos(75*Math.PI/180)){
+   hotelHit(store.boss.tray,.3);e.struck=true;
+  }
+  if(k!=='tray')e.struck=true;
+ }
+ e.phase=t<active?'attack':t<active+recovery?'recovery':'move';
+}
 const martBossMoves={
  sample:{range:240,wind:.8,active:.2,recovery:1.5},
  thief:{range:120,wind:.5,distance:160,recovery:.8,damage:25,width:50,dash:500},
  cart:{range:Infinity,wind:.8,distance:400,recovery:0,damage:25,width:80,dash:250,specialDash:160}
 };
 const streetDash={...martBossMoves.thief,damage:30};
-const martSpec=e=>stage===4&&e.leader==='thief'?streetDash:e.leader?martBossMoves[e.leader]:martStats[e.type];
+const martSpec=e=>e.type==='bell'?martStats.cart:stage===4&&e.leader==='thief'?streetDash:e.leader?martBossMoves[e.leader]:martStats[e.type];
 let eliteIndex=0;
 function martType(t,r){
  if(bossSpawned)return r<.8?'sample':r<.9?'cart':'thief';
@@ -660,11 +771,12 @@ function selectStage(n,step=1){
  stageKills=step===1?0:kills;
  stageGold=gold;clearBonus=0;
  stage=n;eliteIndex=0;eliteOrder=n===4?streetElites(store.elites.length):[];spills=[];volley=null;
+ if(n===5)prepareHotel();
  if(lab)return;
 
  const current=stages[n-1];
  $('stageName').textContent=n+'-'+round+' '+current.name;
- $('stageLabel').textContent='CHAPTER 0'+n+'  ·  '+round+' / 3';
+ $('stageLabel').textContent='CHAPTER 0'+n+'  ·  '+round+' / '+(n===5?4:3);
  document.title='진상퇴치반 | '+storeLabel();
 }
 function enterNextStage(){
@@ -686,7 +798,7 @@ function cafeType(seconds,roll){
 }
 function interruptChannel(e){
  if(e.phase==='eat'||e.phase==='vanish'){e.phase='move';e.elapsed=0}
- if(e.type==='cart'&&['windUp','attack'].includes(e.phase)){e.phase='recovery';e.elapsed=0}
+ if((e.type==='cart'||e.type==='bell')&&['windUp','attack'].includes(e.phase)){e.phase='recovery';e.elapsed=0}
  if(e.type==='electric'&&(e.phase==='attack'||e.phase==='windUp')){
   e.phase='recovery';e.elapsed=2.7;
  }
@@ -861,7 +973,7 @@ function prepareSprite(key,image){
  brush.drawImage(image,0,0,buffer.width,buffer.height);
  return buffer;
 }
-async function loadAssets(){let entries=[['streetShops','assets/street_shops.png'],['streetRoad','assets/street_road.png'],...['cart','sample','thief'].map(k=>['mart_'+k,'assets/mart/'+k+'.png']),...cafeFiles.map(k=>['cafe_'+k,'assets/cafe/'+k+'.png']),...['blue_wave','chain_lightning','tornado'].map(k=>[k,'assets/effects/'+k+'.png']),['bottle','assets/enemy_motion/bottle.png'],...['enemy','drunk','coin'].map(k=>[k+'_motion','assets/enemy_motion/'+k+'_atlas.png']),...Object.entries(paths).map(([k,v])=>[k,base+v]),...[...Object.keys(CONFIG.weapons),...Object.keys(supports),'bb_pellet','sound_wave','first_aid','field_gold','field_xp','field_energy_drink','field_magnet','lego_zone','glue_zone','lego_box'].map(k=>[k,icons+k+'.png'])];
+async function loadAssets(){let entries=[...['lobby','service','staff','leaders'].map(k=>['hotel_'+k,'assets/hotel/'+k+'.png']),['streetShops','assets/street_shops.png'],['streetRoad','assets/street_road.png'],...['cart','sample','thief'].map(k=>['mart_'+k,'assets/mart/'+k+'.png']),...cafeFiles.map(k=>['cafe_'+k,'assets/cafe/'+k+'.png']),...['blue_wave','chain_lightning','tornado'].map(k=>[k,'assets/effects/'+k+'.png']),['bottle','assets/enemy_motion/bottle.png'],...['enemy','drunk','coin'].map(k=>[k+'_motion','assets/enemy_motion/'+k+'_atlas.png']),...Object.entries(paths).map(([k,v])=>[k,base+v]),...[...Object.keys(CONFIG.weapons),...Object.keys(supports),'bb_pellet','sound_wave','first_aid','field_gold','field_xp','field_energy_drink','field_magnet','lego_zone','glue_zone','lego_box'].map(k=>[k,icons+k+'.png'])];
  const status=$('status');
  const pending=new Set(entries.map(([key])=>key));
  const failed=[];
@@ -940,7 +1052,7 @@ const chapterPins=[
  ['호텔','hotel',54.5,30]
 ];
 // Add a chapter here only when its enemies and bosses ship.
-const releasedChapters=new Set([1,2,3,4]);
+const releasedChapters=new Set([1,2,3,4,5]);
 const clearedChapters=new Set(Array.isArray(saved.cleared)?saved.cleared:[]);
 for(let n=1;n<=chapterPins.length;n++){
  try{if(localStorage.getItem('block-consumer.clear.'+n)==='yes')clearedChapters.add(n)}catch{}
@@ -1014,7 +1126,7 @@ function dronePositions(count){
   return {x:clamp(p.x+Math.cos(angle)*48,18,W-18),y:clamp(p.y-39+Math.sin(angle)*29,playTop+18,H-18)};
  });
 }
-function actorSize(type,elite=false){return elite||type==='boss'||type==='elite_enemy'?96:type==='cart'?80:64}
+function actorSize(type,elite=false){return elite||type==='boss'||type==='elite_enemy'?96:type==='cart'||type==='bell'?80:64}
 function move(a,dx,dy){let x=clamp(a.x+dx,a.r,W-a.r),y=clamp(a.y+dy,playTop+actorSize(a.type,a.elite)-a.r,H-a.r);if(!blocked(x,a.y,a.r))a.x=x;if(!blocked(a.x,y,a.r))a.y=y}
 // Separate live enemies without changing combat hitboxes.
 const crowdGap=28,crowdStride=Math.ceil(W/crowdGap)+2;
@@ -1026,7 +1138,7 @@ function separateCrowd(dt){
  occupiedCells.length=0;
  const strength=1-Math.pow(.8,dt*60);
  for(const e of enemies){
-  if(e.dead||e.invulnerable||e.type==='boss'||(e.type==='cart'&&e.phase==='attack'))continue;
+  if(e.dead||e.invulnerable||e.type==='boss'||((e.type==='cart'||e.type==='bell')&&e.phase==='attack'))continue;
   const cell=Math.floor(e.y/gap)*stride+Math.floor(e.x/gap);
   const mobile=e.phase==='move'&&!(e.stun>time);
   for(let row=-1;row<=1;row++)for(let col=-1;col<=1;col++){
@@ -1055,7 +1167,7 @@ function separateBoss(){
  // Use sprite body bounds anchored at the feet. Only move the smaller actor.
  const size=actorSize(boss.type),bottom=boss.y+boss.r;
  for(const e of enemies){
-  if(e.dead||e.invulnerable||e===boss||(e.type==='cart'&&e.phase==='attack'))continue;
+  if(e.dead||e.invulnerable||e===boss||((e.type==='cart'||e.type==='bell')&&e.phase==='attack'))continue;
   const h=actorSize(e.type,e.elite),gap=(size+h)/2;
   const left=boss.x-gap,right=boss.x+gap,above=bottom-size-e.r,below=bottom+h-e.r;
   if(e.x<=left||e.x>=right||e.y<=above||e.y>=below)continue;
@@ -1069,6 +1181,11 @@ function separateBoss(){
  }
 }
 function normalEnemyType(seconds,roll=Math.random()){
+ if(stage===5){
+  if(hotelQueue[spawned])return hotelQueue[spawned];
+  if(round===2)return ['enemy','coin','maid','bell','waiter'][Math.floor(roll*5)];
+  return streetType(seconds,roll);
+ }
  if(stage===4)return streetType(seconds,roll);
  if(stage===3)return martType(seconds,roll);
  if(stage===2)return cafeType(seconds,roll);
@@ -1078,7 +1195,8 @@ function normalEnemyType(seconds,roll=Math.random()){
 }
 function spawnEnemy(boss=false,variant,elite=false){
  const type=variant||(boss?'boss':normalEnemyType(time));
- const mart=stage===3||type==='thief'?martStats[type]:null,r=boss?(store.boss.r??25):elite?22:(mart?.r??15);
+ const hotel=stage===5?hotelMoves[type]:null;
+ const mart=stage===3||type==='thief'?martStats[type]:hotel,r=boss?(store.boss.r??25):elite?22:(mart?.r??15);
  const inset=Math.max(22,r),minY=playTop+actorSize(type,elite)-r;
  let x,y;
  for(let i=0;i<30;i++){
@@ -1092,7 +1210,7 @@ function spawnEnemy(boss=false,variant,elite=false){
  const unit=boss?null:elite?store.eliteStats[isDrink(type)?'drink':type]:store[isDrink(type)?'drink':type];
  const hp=leader?.hp??unit[0];
  const rules=stages[stage-1];
- enemies.push({x,y,r,hp,max:hp,type,elite,
+ enemies.push({x,y,r,hp,max:hp,type,elite,baseSpeed:hotel?.speed,
   defense:leader?.defense??unit?.[1]??rules.defense[type]??0,damageReduction:leader?.reduction??(boss?rules.bossReduction:0),
   damage:unit?.[2],leader:leader?.kind,spawnTime:time,summons:0,
   bossReinforcement:bossSpawned&&!boss,speed:leader?leader.speed:mart?mart.speed:stage===2||isDrink(type)?cafeSpec(type).speed:{enemy:80,drunk:48,coin:65,boss:65}[type],phase:"move",aim:0,nextThrow:boss?time+(stage===2?6:bossThrow.period):Infinity,normalThrows:0});return true}
@@ -1406,7 +1524,7 @@ function playCue(name){
  }
 }
 function startUltimate(){
- if(p.cast||p.charge<100)return;
+ if(p.stunnedUntil>time||p.cast||p.charge<100)return;
  p.charge=0;
  p.inv=Math.max(p.inv,.5);
  p.cast={age:0,x:p.x,y:p.y};
@@ -1527,7 +1645,7 @@ function finish(){
  ended=true;choosing=false;keys.clear();
  $('choices').hidden=true;
  $('overlay').hidden=false;
- $('result').textContent=clearing?(round===chapterRounds(stage).length?'챕터 '+stage+' 클리어':'스테이지 클리어'):'게임 오버';
+ $('result').textContent=clearing?(stage===5&&round===3?'호텔 로비 클리어 · 5-4 준비 중':round===chapterRounds(stage).length?'챕터 '+stage+' 클리어':'스테이지 클리어'):'게임 오버';
  if(lab)return;
  $('overlay').classList.toggle('lost',!clearing);
  $('resultStage').textContent=storeLabel();
@@ -1561,16 +1679,19 @@ function clearStage(boss){
 }
 function stageDuration(){return CONFIG.duration}
 const bossDelay=3;
+function spawnTarget(count,seconds){
+ const progress=Math.min(1,seconds/stageDuration());
+ return Math.ceil(count*progress*(1-CONFIG.spawnRamp*(1-progress)));
+}
 function updateSpawns(dt=0){
  const count=store.count;
  if(lab)return lab.populate();
  while(store.elites&&time+1e-9>=store.elites[eliteIndex]){
-  if(!spawnEnemy(false,stage===4?eliteOrder[eliteIndex]:'elite_enemy',stage===4))return;
+  if(!spawnEnemy(false,stage>=4?eliteOrder[eliteIndex]:'elite_enemy',stage>=4))return;
   eliteIndex++;
  }
  // Integrate a linear spawn rate while preserving the total at progress 1.
- const progress=Math.min(1,time/stageDuration());
- const target=Math.ceil(count*progress*(1-CONFIG.spawnRamp*(1-progress)));
+ const target=spawnTarget(count,time);
  while(spawned<target){
   if(!spawnEnemy())break;
   spawned++;
@@ -1580,12 +1701,12 @@ function updateSpawns(dt=0){
  if(elapsed<bossDelay)return;
  if(!bossSpawned)bossSpawned=spawnEnemy(true);
  if(!bossSpawned)return;
- if(stage===1||stage===4){
-  if(round===3&&enemies.some(e=>e.type==='boss'&&e.pattern==='summon'))return;
+ if(stage===1||stage>=4){
+  if(enemies.some(e=>e.type==='boss'&&e.pattern==='summon'))return;
   bossClock+=dt;
  }
  const rate=store.rate;
- const extra=Math.floor((stage===1||stage===4?bossClock:elapsed-bossDelay)*rate);
+ const extra=Math.floor((stage===1||stage>=4?bossClock:elapsed-bossDelay)*rate);
  if(spawned<count+extra&&enemies.length<100&&spawnEnemy())spawned++;
 }
 const enemyAttacks={
@@ -1644,7 +1765,7 @@ const storePatterns={
  summon:{wind:1.5,active:0,recovery:1}
 };
 function callReinforcements(e){
- const wave=stage===4
+ const wave=stage>=4
   ?[['enemy',4+2*e.summons],['drunk',2+2*e.summons],['coin',2+2*e.summons],['drink',2+2*e.summons],['thief',2]]
   :[['enemy',4],['drunk',2]];
  e.summons++;
@@ -1666,7 +1787,7 @@ const streetPatterns={
 };
 function updateStoreLeader(e,dt,d,angle){
  const rage=e.leader==='rage',shouter=rage||e.leader==='enemy';
- const patterns=stage===4?streetPatterns:rage?ragePatterns:storePatterns;
+ const patterns=stage>=4?streetPatterns:rage?ragePatterns:storePatterns;
  if(e.phase==='move'){
   e.aim=angle;
   const age=time-e.spawnTime;
@@ -1791,9 +1912,18 @@ function drawCross(e){
 }
 function updateEnemy(e,dt){
  if(e.dead||e.stun>time)return;
- let spec=stage===4?(e.type==='thief'||e.leader==='thief'?martSpec(e):isDrink(e.type)?cafeStats.drink:enemyAttacks[e.type]):e.leader==='electric'?spinSpec:stage===3?martSpec(e):stage===2?cafeSpec(e.type):enemyAttacks[e.type],d=dist(e,p);
- const angle=Math.atan2(p.y-e.y,p.x-e.x);
- if((stage===3||e.type==='thief'||e.leader==='thief')&&martAction(e,spec,dt,d,angle))return;
+ const d=dist(e,p),angle=Math.atan2(p.y-e.y,p.x-e.x);
+ if(e.leader==='captain'||e.leader==='director')return hotelBoss(e,dt,d,angle);
+ if(e.type==='bell')return updateCart(e,martStats.cart,dt,d,angle);
+ if(e.type==='maid'&&e.phase==='move')e.spray=d>70;
+ const martActor=stage===3||e.type==='thief'||e.leader==='thief';
+ let spec=enemyAttacks[e.type];
+ if(martActor){
+  spec=martSpec(e);
+  if(martAction(e,spec,dt,d,angle))return;
+ }else if(stage===2)spec=e.leader==='electric'?spinSpec:cafeSpec(e.type);
+ else if(isDrink(e.type))spec=cafeStats.drink;
+ else if(hotelMoves[e.type])spec=e.spray?hotelMoves.spray:hotelMoves[e.type];
  if(e.elite&&e.type==='drunk'){
   if(e.phase==='move')e.throwBottle=d>=180&&d<=300;
   if(e.throwBottle)spec=eliteThrow;
@@ -1846,6 +1976,7 @@ function updateEnemy(e,dt){
   }
   return;
  }
+ if(spec.shot){hotelShot(e,spec.shot,e.damage);e.struck=true;return}
  if(e.throwBottle){
   shots.push({kind:'eliteBottle',x:e.x,y:e.y,vx:280*Math.cos(e.aim),vy:280*Math.sin(e.aim),damage:e.damage,r:9,t:2,age:0});
   e.struck=true;return;
@@ -1860,12 +1991,57 @@ function updateEnemy(e,dt){
   }
   e.struck=true;
  }else if(d<=spec.range&&(!d||Math.cos(angle-e.aim)>=Math.cos(spec.arc*Math.PI/360))){
-  hurt(e.damage??spec.damage);
+  hotelHit(e.spray?store.spray:e.damage??spec.damage,spec.stun);
   e.struck=true;
  }
 }
 const poseColumn={move:0,windUp:1,attack:2,recovery:3};
+// Atlas frame boundaries in a normalized 320 × 320 grid.
+const hotelFrames={
+ maid:['service',0,107,95,202],bell:['service',107,210,94,198],waiter:['service',210,320,89,199],
+ front:['staff',0,107,107,213],guard:['staff',107,207,95,199],chef:['staff',207,320,100,201],
+ manager:['leaders',0,107,103,208],captain:['leaders',107,210,93,198],director:['leaders',210,320,92,198]
+};
+function drawHotelActor(e,size,frame){
+ const [id,top,bottom,a,b]=frame,im=asset('hotel_'+id);
+ if(!im)return disc(e.x,e.y,e.r,'#a85c44','#342036');
+ const col=e.phase==='windUp'?1:e.phase==='attack'?2:0;
+ const x=[0,a,b,320],w=x[col+1]-x[col],h=bottom-top;
+ ctx.save();ctx.translate(Math.round(e.x),Math.round(e.y+e.r));
+ if(Math.cos(e.aim)<0)ctx.scale(-1,1);
+ const width=Math.round(size*w/h);
+ ctx.drawImage(im,x[col]*im.width/320,top*im.height/320,w*im.width/320,h*im.height/320,
+  -Math.round(width/2),-size,width,size);
+ if(e.boosted){
+  ctx.fillStyle='#ffdb63';ctx.fillRect(-6,-size-15,12,3);ctx.fillRect(-2,-size-19,4,11);
+ }
+ ctx.restore();
+ if(e.spray&&col===2){
+  ctx.save();ctx.translate(e.x,e.y-10);ctx.rotate(e.aim);ctx.fillStyle='#96eaff';
+  for(let i=0;i<32;i++){
+   const a=Math.sin(i*2.4)*.97,r=30+(i*17+Math.floor(time*120))%97;
+   ctx.fillRect(Math.cos(a)*r,Math.sin(a)*r,4,4);
+  }
+  ctx.restore();
+ }
+}
+function drawHotelShot(s){
+ ctx.save();ctx.translate(s.x,s.y);ctx.rotate(s.age*10);
+ if(s.kind==='plate'){
+  disc(0,0,12,'#fff7d6','#543455');disc(0,0,8,'#ddedff','#497fa2');
+  ctx.fillStyle='#e59745';ctx.fillRect(3,-9,4,4);
+ }else if(s.kind==='office'){
+  ctx.fillStyle='#663648';ctx.fillRect(-9,-11,18,22);ctx.fillStyle='#fff4cf';ctx.fillRect(-7,-9,14,18);
+  ctx.fillStyle='#bc4d46';ctx.fillRect(-5,-6,10,3);ctx.fillRect(-5,0,8,2);
+ }else{
+  ctx.fillStyle='#361b36';ctx.fillRect(-4,-12,8,24);ctx.fillStyle=s.kind==='pen'?'#ffbd4e':'#e6f7ff';ctx.fillRect(-2,-11,4,22);
+  if(s.kind==='cutlery')for(const x of [-6,4])ctx.fillRect(x,-11,2,9);
+ }
+ ctx.restore();
+}
 function drawEnemy(e,size,fallback){
+ const frame=hotelFrames[e.leader||e.type];
+ if(frame)return drawHotelActor(e,size,frame);
  if((stage===3&&e.type!=='elite_enemy')||e.type==='thief'||e.leader==='thief')return drawMartActor(e,size);
  if(isDrink(e.type)||isElectric(e)||e.leader==='drink')return drawCafeActor(e,size);
  const kind=e.type==='elite_enemy'?'enemy':e.type==='boss'?(e.leader==='rage'?'enemy':e.leader||'drunk'):e.type;
@@ -1889,7 +2065,7 @@ function update(dt){
   effects.forEach(e=>e.t-=dt);
   effects=effects.filter(e=>e.t>0);
   if(!choosing&&!drops.some(d=>d.pulled)){
-   if(!lab&&round===chapterRounds(stage).length){
+   if(!lab&&stage!==5&&round===chapterRounds(stage).length){
     const firstClear=!clearedChapters.has(stage);
     clearBonus=[150,200,250,300,350][stage-1]*(firstClear?1:.5);
     gold+=clearBonus;
@@ -1913,9 +2089,10 @@ function update(dt){
   p.shieldTimer+=dt;
   if(p.shieldTimer>=10-1e-9){p.shield=shieldMax;p.shieldTimer=0}
  }
- if(stage===2||stage===4)updateCafeHazards();
- const speed=CONFIG.speed*(p.chillUntil>time?0.8:1)*(1+(bonus('move_speed')+supportValue('sneakers'))/100);
+ if(stage===2||stage>=4)updateCafeHazards();
+ const speed=(p.stunnedUntil>time?0:CONFIG.speed)*(p.chillUntil>time?0.8:1)*(1+(bonus('move_speed')+supportValue('sneakers'))/100);
  p.swing=Math.max(0,(p.swing||0)-dt);p.inv-=dt;let dx=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft')),dy=Number(keys.has('s')||keys.has('arrowdown'))-Number(keys.has('w')||keys.has('arrowup'));if(dx||dy){p.dir=Math.abs(dx)>Math.abs(dy)?dx>0?'right':'left':dy>0?'player':'back';let n=Math.hypot(dx,dy);move(p,dx/n*speed*dt,dy/n*speed*dt)}updateSpawns(dt);
+if(stage===5)hotelBuffs();
 for(const e of enemies)updateEnemy(e,dt);
 separateCrowd(dt);
 separateBoss();
@@ -1957,6 +2134,7 @@ for(const [k,lv] of Object.entries(levels)){
   attackSatellite(k,weaponStats(k,lv));
   continue;
  }
+ if(p.stunnedUntil>time&&k!=='drone'&&k!=='bb_drone')continue;
  cooldowns[k]=(cooldowns[k]||0)-dt;
  if(cooldowns[k]>1e-9)continue;
  const w=weaponStats(k,lv);
@@ -2288,7 +2466,8 @@ let paintedStage=0,paintedImages=-1;
 function drawBackground(){
  // An asset may complete after the loading timeout.
  if(paintedStage!==stage||paintedImages!==images.size){
-  if(stage===4)paintStreet(sceneryCtx);
+  if(stage===5)sprite('hotel_lobby',0,0,W,H,'#765248',sceneryCtx);
+  else if(stage===4)paintStreet(sceneryCtx);
   else if(stage===3)paintMart(sceneryCtx);
   else if(stage===2)paintCafe(sceneryCtx);
   else paintStore(sceneryCtx);
@@ -2298,8 +2477,8 @@ function drawBackground(){
 }
 function draw(){
  drawBackground();
- if(stage===2||stage===4)drawCafeHazards();
- if(stage===3||stage===4)drawLanes();
+ if(stage===2||stage>=4)drawCafeHazards();
+ if(stage>=3)drawLanes();
  if(bossSpawned)drawStoreWarning();
  drawGroundZones();drawLoot();let actors=[...enemies,...flying,p].sort((a,b)=>a.y-b.y);for(const e of actors){let is=e===p,id=is?p.dir:e.type==='boss'?'drunk':e.type;if(is&&!asset(id))id='player';if(is&&p.swing>0)id=p.dir==='left'?'player_attack_left':'player_attack_right';if(!is&&e.type==='enemy')id=p.x<e.x?'shouter_left':'shouter_right';let size=actorSize(e.type,e.elite);ctx.globalAlpha=is&&p.inv>0&&Math.floor(p.inv*15)%2?.45:1;if(is&&p.feedback&&time-p.feedback.at<.12)ctx.globalAlpha=1;if(is)drawPlayer(id,e.x-size/2,e.y-size+e.r,size);else drawEnemy(e,size,id);ctx.globalAlpha=1;if(!is&&!e.dead&&!e.invulnerable){ctx.fillStyle='#30383a';ctx.fillRect(e.x-17,e.y+e.r-size-9,34,4);ctx.fillStyle='#ee795c';ctx.fillRect(e.x-17,e.y+e.r-size-9,34*e.hp/e.max,4)}}
 drawZoneThrows();
@@ -2332,7 +2511,11 @@ if(p.shield){
  ctx.strokeStyle='#80ebff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(p.x,p.y-16,32,0,Math.PI*2);ctx.stroke();ctx.lineWidth=1;
  ctx.fillStyle='#80ebff';ctx.fillRect(p.x-24,hy-5,48*p.shield/supportValue('dictionary'),3);
 }
+if(p.stunnedUntil>time){
+ ctx.fillStyle='#ffdb54';ctx.font='bold 18px sans-serif';ctx.fillText('✦ ✦',p.x-15,p.y-62);
+}
 for(const s of shots){
+ if(['plate','pen','cutlery','office'].includes(s.kind)){drawHotelShot(s);continue}
  if(s.kind==='burp'){
   ctx.save();ctx.translate(Math.round(s.x),Math.round(s.y));ctx.rotate(Math.atan2(s.vy,s.vx));
   const drift=Math.round(3*Math.sin(s.age*16));
@@ -2368,7 +2551,7 @@ for(const s of shots){
   ctx.restore();
   continue;
  }
- ctx.fillStyle=s.reflected?'#89ffdf':'#e9bc4d';ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,7);ctx.fill()}if(stage===2||stage===4)drawCafeEffects();drawUltimate();for(const e of effects){if(e.kind==='bolt'){drawBolt(e);continue}if(e.kind==='sweep'){if(rangeToggle.checked)drawSweep(e);continue}if(e.kind==='sound_wave'){drawWave(e);continue}ctx.strokeStyle='#fff0a0';ctx.fillStyle=e.color||'#fff';if(e.r){ctx.beginPath();ctx.arc(e.x,e.y,e.r,0,7);ctx.stroke()}else{if(asset('impact')&&e.t>.22)ctx.drawImage(asset('impact'),e.x-24,e.y-40,48,48);ctx.font='bold 15px sans-serif';ctx.fillText(e.text,e.x-15,e.y-28-(.35-e.t)*40)}}drawHitFeedback();
+ ctx.fillStyle=s.reflected?'#89ffdf':'#e9bc4d';ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,7);ctx.fill()}if(stage===2||stage>=4)drawCafeEffects();drawUltimate();for(const e of effects){if(e.kind==='bolt'){drawBolt(e);continue}if(e.kind==='sweep'){if(rangeToggle.checked)drawSweep(e);continue}if(e.kind==='sound_wave'){drawWave(e);continue}ctx.strokeStyle='#fff0a0';ctx.fillStyle=e.color||'#fff';if(e.r){ctx.beginPath();ctx.arc(e.x,e.y,e.r,0,7);ctx.stroke()}else{if(asset('impact')&&e.t>.22)ctx.drawImage(asset('impact'),e.x-24,e.y-40,48,48);ctx.font='bold 15px sans-serif';ctx.fillText(e.text,e.x-15,e.y-28-(.35-e.t)*40)}}drawHitFeedback();
  const charged=p.charge>=100;
  const meter=$('charge');
  if(charged&&!meter.classList.contains('charged'))tone(650,1100,.18,.09);
