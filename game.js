@@ -782,6 +782,7 @@ const cafeSpec=type=>cafeStats[type==='hot'||type==='ice'?'drink':type];
 const poolRadius=33;
 const cafeFiles=['coffee_wave','hot_pool','ice_pool','coffee_workstation','order_counter','dessert_showcase','pastry_shelf','floor_a','floor_b','drink','electric'];
 function selectStage(n,step=1){
+ if(!lab){captionUntil=0;$('storyCaption').hidden=true}
  round=step;store=chapterRounds(n)[round-1];bossClock=0;
  previousTime=step===1?0:previousTime+time;
  stageKills=step===1?0:kills;
@@ -806,7 +807,7 @@ function enterNextStage(){
  time=spawned=0;bossSpawned=clearing=choosing=ended=paused=false;
  keys.clear();$('overlay').hidden=true;
  p={x:W/2,y:470,r:16,hp:activeItems.has('max_hp')?maxHealth():Math.min(maxHealth(),p.hp+maxHealth()*.25),shield:p.shield,shieldTimer:p.shieldTimer,charge:p.charge,inv:0,dir:'player'};
- if(finalRoom())bossSpawned=spawnEnemy(true);
+ if(finalRoom())scene('ST_05_04',()=>{bossSpawned=spawnEnemy(true);caption(0)},true);
 }
 function cafeType(seconds,roll){
  if(!bossSpawned&&seconds<20)return 'enemy';
@@ -990,7 +991,7 @@ function prepareSprite(key,image){
  brush.drawImage(image,0,0,buffer.width,buffer.height);
  return buffer;
 }
-async function loadAssets(){let entries=[...['lobby','service','staff','leaders','office','chairman'].map(k=>['hotel_'+k,'assets/hotel/'+k+'.png']),['streetShops','assets/street_shops.png'],['streetRoad','assets/street_road.png'],...['cart','sample','thief'].map(k=>['mart_'+k,'assets/mart/'+k+'.png']),...cafeFiles.map(k=>['cafe_'+k,'assets/cafe/'+k+'.png']),...['blue_wave','chain_lightning','tornado'].map(k=>[k,'assets/effects/'+k+'.png']),['bottle','assets/enemy_motion/bottle.png'],...['enemy','drunk','coin'].map(k=>[k+'_motion','assets/enemy_motion/'+k+'_atlas.png']),...Object.entries(paths).map(([k,v])=>[k,base+v]),...[...Object.keys(CONFIG.weapons),...Object.keys(supports),'bb_pellet','sound_wave','first_aid','field_gold','field_xp','field_energy_drink','field_magnet','lego_zone','glue_zone','lego_box'].map(k=>[k,icons+k+'.png'])];
+async function loadAssets(){let entries=[['storyOffice','assets/office.png'],['storyOwners','assets/story_owners.png'],['storyCast','assets/story_cast.png'],['storyDrink','assets/story_drink.png'],['storyBosses','assets/story_bosses.png'],...['lobby','service','staff','leaders','office','chairman'].map(k=>['hotel_'+k,'assets/hotel/'+k+'.png']),['streetShops','assets/street_shops.png'],['streetRoad','assets/street_road.png'],...['cart','sample','thief'].map(k=>['mart_'+k,'assets/mart/'+k+'.png']),...cafeFiles.map(k=>['cafe_'+k,'assets/cafe/'+k+'.png']),...['blue_wave','chain_lightning','tornado'].map(k=>[k,'assets/effects/'+k+'.png']),['bottle','assets/enemy_motion/bottle.png'],...['enemy','drunk','coin'].map(k=>[k+'_motion','assets/enemy_motion/'+k+'_atlas.png']),...Object.entries(paths).map(([k,v])=>[k,base+v]),...[...Object.keys(CONFIG.weapons),...Object.keys(supports),'bb_pellet','sound_wave','first_aid','field_gold','field_xp','field_energy_drink','field_magnet','lego_zone','glue_zone','lego_box'].map(k=>[k,icons+k+'.png'])];
  const status=$('status');
  const pending=new Set(entries.map(([key])=>key));
  const failed=[];
@@ -1011,6 +1012,7 @@ async function loadAssets(){let entries=[...['lobby','service','staff','leaders'
    else failed.push(url);
    pending.delete(key);
    if(ready)report();
+   if(story)paintStory();
    resolve();
   }
   image.onload=async()=>{
@@ -1033,6 +1035,201 @@ function xpRequired(currentLevel){
 let drops=[],xp=0,level=1,gold=!lab&&Number.isSafeInteger(saved.gold)?Math.max(0,saved.gold):0,need=xpRequired(level),choosing=false,levels={},p,enemies,flying,effects,shots,time,spawned,clearing,attack,kills,paused,ended,weapon,last,bossSpawned;
 let stageKills=0,stageGold=0,previousTime=0;
 let loadoutDirty=true,opening=!lab,countdown=0;
+// Story v1.0.0 · scene IDs match the dialogue table in the design document.
+const storyLines={
+ ST_01_01:[
+  ["편의점 점주","저기... 여기가 진상퇴치반 맞나요?"],
+  ["퇴치반","네, 어떤 일로 오셨습니까?"],
+  ["편의점 점주","매일 소리를 지르고, 술에 취해서 행패를 부리는 손님들 때문에 장사를 못 하겠어요."],
+  ["편의점 점주","요즘은 여러 명이 몰려와서 난리를 피우기까지 한다니까요!"],
+  ["퇴치반","손님이라고 해서 뭐든 용서되는 건 아니죠."],
+  ["퇴치반","걱정 마세요. 저희가 처리하겠습니다."]
+ ],
+ ST_01_02:[
+  ["잔돈 진상","네가 요즘 우리 애들을 두들겨 패고 다닌다는 녀석이냐?"],
+  ["퇴치반","우리 애들? 진상들끼리 모임이라도 만들었나?"],
+  ["잔돈 진상","손님이 왕이라는 것도 몰라?!"],
+  ["퇴치반","왕이면 왕답게 행동했어야지."]
+ ],
+ ST_02_01:[
+  ["카페 점주","편의점 진상들을 해결해 주셨다는 소문을 듣고 왔어요."],
+  ["카페 점주","음료가 뜨겁다고 던지고, 차갑다고 던지고... 도저히 감당이 안 돼요."],
+  ["퇴치반","이번에도 단체로 몰려오는 건가요?"],
+  ["카페 점주","네. 이상하게도 다들 서로 아는 사이 같더라고요."],
+  ["퇴치반","아무래도 우연은 아닌 것 같군요."],
+  ["퇴치반","일단 그 녀석들부터 정리하겠습니다."]
+ ],
+ ST_02_02:[
+  ["음료 진상","편의점에서 설치고 다니던 녀석이 너구나?"],
+  ["퇴치반","역시 서로 아는 사이였군."],
+  ["음료 진상","네가 아무리 방해해 봤자 소용없어! 우리 뒤에 누가 있는지 알아?!"],
+  ["퇴치반","글쎄. 일단 넌 아닌 것 같은데?"],
+  ["음료 진상","이 자식이!!"]
+ ],
+ ST_03_01:[
+  ["마트 점주","제발 좀 도와주세요! 매장이 완전히 난장판입니다!"],
+  ["마트 점주","시식 코너를 점령하고, 카트로 사람을 밀치고, 물건까지 훔쳐 가요!"],
+  ["퇴치반","최근 다른 매장에서도 비슷한 신고가 들어왔습니다."],
+  ["마트 점주","그 녀석들이 누군가의 지시를 받고 움직이는 것 같았어요."],
+  ["퇴치반","지시라... 이제 슬슬 꼬리가 잡히는군요."],
+  ["퇴치반","이번에는 확실하게 알아내겠습니다."]
+ ],
+ ST_03_02:[
+  ["카트 진상","이 자식! 우릴 방해하고도 무사할 줄 알아?!"],
+  ["퇴치반","대체 누가 너희한테 이런 짓을 시키는 거지?"],
+  ["카트 진상","회장님이 이 사실을 알면 넌 끝장이야!"],
+  ["퇴치반","회장님이라... 좋은 정보를 알려줘서 고맙군."],
+  ["카트 진상","아차... 아니, 이 자식이!"]
+ ],
+ ST_04_01:[
+  ["퇴치반","네, 진상퇴치반입니다."],
+  ["상인회장","큰일 났습니다! 지금 상점가 전체가 습격당하고 있어요!"],
+  ["상인회장","진상들이 떼로 몰려와서 가게마다 난동을 부리고 있습니다!"],
+  ["상인회장","당신들 때문에 이렇게 된 거라면서...!"],
+  ["퇴치반","우리를 끌어내려고 상인들을 공격하는 건가?"],
+  ["퇴치반","당장 출동하겠습니다."]
+ ],
+ ST_04_02:[
+  ["잔돈 진상","드디어 나타났군! 이번에는 제대로 갚아주마!"],
+  ["퇴치반","나한테 볼일이 있으면 직접 찾아오지 그랬어?"],
+  ["잔돈 진상","회장님을 방해한 대가가 얼마나 큰지 보여주지!"],
+  ["퇴치반","그 잘난 회장이라는 녀석도 곧 만나러 가마."]
+ ],
+ ST_05_01:[
+  ["퇴치반","드디어 녀석들의 거점을 찾아냈군."],
+  ["퇴치반","지금까지 진상들에게 지시를 내린 사람은 이 호텔의 회장."],
+  ["퇴치반","호텔 직원들까지 동원해서 조직적으로 난동을 일으키고 있었어."],
+  ["퇴치반","이제 남은 건 직접 찾아가는 것뿐이군."],
+  ["퇴치반","이번 의뢰로 전부 끝낸다."]
+ ],
+ ST_05_02:[
+  ["총지배인","고객님, 이곳은 관계자 외 출입 금지 구역입니다."],
+  ["퇴치반","회장이라는 사람을 만나러 왔는데."],
+  ["총지배인","회장님께서는 아무나 만나지 않으십니다."],
+  ["총지배인","직원 여러분, 고객님을 정중하게 모셔 나가세요."],
+  ["퇴치반","말투만 정중하고 하는 짓은 똑같군."]
+ ],
+ ST_05_03:[
+  ["???","훌륭하군. 여기까지 찾아올 줄은 몰랐어."],
+  ["???","내 직원들을 전부 쓰러뜨리다니, 제법이야."],
+  ["???","나를 만나고 싶다고 했나?"],
+  ["???","회장실로 올라오게. 직접 상대해 주지."],
+  ["퇴치반","안 그래도 찾아가려던 참이었어."]
+ ],
+ ST_05_04:[
+  ["회장","어서 오게. 자네가 그 유명한 진상퇴치반인가?"],
+  ["퇴치반","지금까지 벌어진 일들이 전부 네 짓이었나?"],
+  ["회장","그렇지. 장사하는 녀석들은 손님 앞에서 한없이 약해지거든."],
+  ["회장","아무리 무리한 요구를 해도 고개를 숙이고, 잘못한 게 없어도 사과하지."],
+  ["회장","나는 그 약점을 이용했을 뿐이야."],
+  ["퇴치반","그래서 멀쩡한 가게들을 망가뜨린 건가?"],
+  ["회장","내 말을 듣는 가게만 살아남게 하는 거지. 결국 모든 상권은 내 것이 될 테니까."],
+  ["회장","그런데 자네가 나타나서 내 계획을 망쳐 놓았어."],
+  ["퇴치반","손님이라는 이유로 남을 함부로 대해도 된다고 생각하는 모양인데."],
+  ["퇴치반","네가 틀렸다는 걸 지금부터 알려주지."],
+  ["회장","건방진 녀석! 네놈부터 처리해 주마!"],
+  ["퇴치반","진상퇴치반, 마지막 진상 퇴치를 시작합니다."]
+ ],
+ ST_05_05:[
+  ["회장","내가... 고작 이런 녀석한테..."],
+  ["회장","내가 누군지 알기나 해?!"],
+  ["퇴치반","알지. 오늘 마지막으로 처리한 진상."],
+  ["퇴치반","의뢰 완료."]
+ ],
+ ST_END:[
+  ["퇴치반","덕분에 한동안은 조용하겠군."],
+  ["퇴치반","오늘은 좀 쉴 수 있으려나..."],
+  ["???","여보세요? 거기 진상퇴치반 맞죠?"],
+  ["???","여기 진상 때문에 난리가 났어요!"],
+  ["퇴치반","...역시 진상은 끝이 없군."],
+  ["퇴치반","네, 지금 출동합니다."]
+ ],
+ combat:[
+  "내가 직접 상대해 주는 것을 영광으로 알아라!",
+  "감히 나를 이렇게까지 몰아붙여?!",
+  "내가 누군지 알고 이러는 거냐!!",
+  "내... 내가 누군데..."
+ ]
+};
+const storyBox=$('story');
+let story=null,captionUntil=0;
+function caption(line){
+ captionUntil=time+2.4;
+ $('storyCaption').textContent=storyLines.combat[line];
+ $('storyCaption').hidden=false;
+}
+function storyRing(){
+ for(const delay of [0,.12,.38,.5]){
+  tone(920,950,.11,.08,'sine',delay);
+  tone(1170,1190,.11,.055,'sine',delay);
+ }
+}
+function paintStory(){
+ const {id,index}=story,ending=id==='end',office=ending||id.endsWith('_01')||id==='ST_END';
+ const canvas=$('sceneArt'),g=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
+ g.imageSmoothingEnabled=false;
+ g.fillStyle='#101826';g.fillRect(0,0,w,h);
+ const back=office?asset('storyOffice'):scenery;
+ if(back)g.drawImage(back,0,0,w,h);
+ g.fillStyle='#080e204d';g.fillRect(0,0,w,h);
+ $('storyEnd').hidden=!ending;
+ $('skipScene').hidden=$('dialogue').hidden=ending;
+ if(ending)return;
+ const [who,line]=storyLines[id][index],hero=who==='퇴치반';
+ $('speaker').textContent=who;
+ $('speaker').classList.toggle('other',!hero);
+ $('line').textContent=line;
+ if(id==='ST_05_03')return;
+ function portrait(left,key,col,columns=3){
+  const im=asset(key);
+  if(!im)return;
+  const sw=im.width/columns,sh=im.height;
+  const scale=Math.min(365/sw,332/sh),width=Math.round(sw*scale),height=Math.round(sh*scale);
+  g.save();
+  if(hero!==left)g.filter='brightness(48%)';
+  g.translate(left?226:929,464);
+  g.drawImage(im,sw*col,0,sw,sh,-Math.round(width/2),-height,width,height);
+  g.restore();
+ }
+ portrait(true,'storyCast',0);
+ if(office){
+  if(stage<=3&&id!=='ST_END')portrait(false,'storyOwners',stage-1);
+ }else if(stage===5)portrait(false,'storyBosses',id==='ST_05_02'?1:2);
+ else if(stage===3)portrait(false,'storyBosses',0);
+ else if(stage===2)portrait(false,'storyDrink',0,1);
+ else portrait(false,'storyCast',1);
+}
+function scene(id,done,fade=false){
+ story={id,index:0,done};
+ keys.clear();resetClock();
+ if(!id.endsWith('_01')&&id!=='ST_END'&&id!=='end')drawBackground();
+ paintStory();
+ storyBox.classList.remove('fadeIn');
+ if(!storyBox.open)storyBox.showModal();
+ if(fade){void storyBox.offsetWidth;storyBox.classList.add('fadeIn')}
+ if(id==='ST_04_01')storyRing();
+ if(id==='ST_05_03'){tone(630,630,.32,.1,'sine');tone(860,860,.44,.1,'sine',.22)}
+ syncMusic();
+}
+function advanceScene(skip){
+ if(!story)return;
+ const {id,done}=story;
+ if(!skip&&id!=='end'&&++story.index<storyLines[id].length){
+  if(id==='ST_END'&&story.index===2)storyRing();
+  paintStory();return;
+ }
+ story=null;keys.clear();resetClock();
+ done();
+ if(!story){storyBox.close();syncMusic()}
+}
+if(!lab){
+ storyBox.oncancel=e=>e.preventDefault();
+ storyBox.onclick=e=>{
+  if(story?.id==='end'&&e.target.tagName!=='BUTTON')return;
+  advanceScene(e.target===$('skipScene'));
+ };
+}
+
 function showTitle(visible){
  opening=visible;
  document.body.classList.toggle('opening',visible);
@@ -1104,7 +1301,7 @@ function showMap(){
   pin.setAttribute('aria-label','챕터 '+n+' '+name+(pin.disabled?' 잠김':''));
   pin.innerHTML='<b>Chapter'+n+'</b><span>'+name+'</span><i></i><img alt="" src="assets/chapter_map/icon_'+badge+'.png">';
   pin.querySelector('i').style.backgroundImage=image;
-  if(!pin.disabled)pin.onclick=()=>{selectStage(n);chooseStarter()};
+  if(!pin.disabled)pin.onclick=()=>{selectStage(n);scene('ST_0'+n+'_01',chooseStarter)};
   $('markers').append(pin);
  });
  $('markers').firstElementChild.focus({preventScroll:true});
@@ -1374,7 +1571,7 @@ const masterVolume=()=>soundOptions.mute?0:soundOptions.master/100;
 function syncMusic(force=false){
  if(!unlocked)return;
  syncWarning();
- const mode=paused||document.hidden?'pause':opening?'title':choosing||$('combos').open?'choice':
+ const mode=paused||document.hidden?'pause':story?'choice':opening?'title':choosing||$('combos').open?'choice':
   $('shop')?.open?'shop':ended||clearing?'result':bossSpawned?'boss':'battle';
  const next=bossSpawned&&!clearing&&!ended&&!opening?bossMusic:regularMusic;
  if(!force&&mode===musicMode&&next===bgm)return;
@@ -1682,6 +1879,7 @@ function finish(){
  $('again').focus({preventScroll:true});
 }
 function clearStage(boss){
+ if(finalRoom())caption(3);
  volley=null;spills=[];
  clearing=true;
 
@@ -1719,7 +1917,13 @@ function updateSpawns(dt=0){
  const elapsed=time-stageDuration();
  if(elapsed<0)return;
  if(elapsed<bossDelay)return;
- if(!bossSpawned)bossSpawned=spawnEnemy(true);
+ if(!bossSpawned){
+  bossSpawned=spawnEnemy(true);
+  if(bossSpawned&&round===3){
+   scene('ST_0'+stage+'_02',()=>{});
+   return;
+  }
+ }
  if(!bossSpawned)return;
  if(stage===1||stage>=4){
   if(enemies.some(e=>e.type==='boss'&&e.pattern==='summon'))return;
@@ -1966,6 +2170,7 @@ function armFinal(e,key,angle){
 function finalBoss(e,dt,d,angle){
  const tier=e.hp<=e.max*.3?2:e.hp<=e.max*.7?1:0;
  if(tier!==e.tier){
+  caption(tier);
   e.tier=tier;e.speed=[80,95,110][tier];e.turn=0;e.pursuit=0;
   e.phase='transition';e.elapsed=0;e.pattern=null;
  }
@@ -2219,7 +2424,16 @@ function drawEnemy(e,size,fallback){
   Math.round(e.x-48*scale),Math.round(e.y+e.r-75*scale),96*scale,80*scale);
 }
 function update(dt){
+ if(story)return;
+ if(!lab&&captionUntil&&time>=captionUntil){
+  $('storyCaption').hidden=true;captionUntil=0;
+ }
  if(clearing){
+  if(finalRoom()&&captionUntil){
+   // Keep the last caption visible without adding time to the battle result.
+   captionUntil=Math.max(time,captionUntil-dt);
+   return;
+  }
   enemies=[];flying=[];projectiles=[];zones=[];
   collectLoot(dt);
   checkLevelUp();
@@ -2239,7 +2453,12 @@ function update(dt){
     end.querySelector('p').textContent=finalRoom()?'흑막을 제압했다. 로비에 모여 있던 직원들이 하나둘 일터로 돌아간다. 진상퇴치반의 마지막 의뢰가 끝났다.':stage===1?originalEnd:stage===4?'잔돈 빌런과 몰려든 진상들을 모두 제압했다. 상점가에 다시 활기가 돌아왔다.':stage===3?'카트 빌런을 제압했다. 손님들이 다시 마트 통로를 오갈 수 있게 됐다.':'마지막 음료 빌런까지 제압했다. 카페에 다시 커피 향이 가득하다.';
     try{localStorage.setItem('block-consumer.clear.'+stage,'yes')}catch{}
     ended=true;
-    $('chapterEnd').showModal();
+    if(finalRoom()){
+     scene('ST_05_05',()=>scene('ST_END',()=>scene('end',finish),true));
+    }else $('chapterEnd').showModal();
+   }else if(!lab&&stage===5&&round===3){
+    finish();$('overlay').hidden=true;
+    scene('ST_05_03',()=>showShop());
    }else finish();
   }
   return;
@@ -2253,6 +2472,7 @@ function update(dt){
  if(stage===2||stage>=4)updateCafeHazards();
  const speed=(p.stunnedUntil>time?0:CONFIG.speed)*(p.chillUntil>time?0.8:1)*(1+(bonus('move_speed')+supportValue('sneakers'))/100);
  p.swing=Math.max(0,(p.swing||0)-dt);p.inv-=dt;let dx=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft')),dy=Number(keys.has('s')||keys.has('arrowdown'))-Number(keys.has('w')||keys.has('arrowup'));if(dx||dy){p.dir=Math.abs(dx)>Math.abs(dy)?dx>0?'right':'left':dy>0?'player':'back';let n=Math.hypot(dx,dy);move(p,dx/n*speed*dt,dy/n*speed*dt)}updateSpawns(dt);
+if(story)return;
 if(stage===5)hotelBuffs();
 for(const e of enemies)updateEnemy(e,dt);
 separateCrowd(dt);
@@ -2868,7 +3088,7 @@ if(!lab)$('titleOptions').onclick=()=>{
  pauseMenu.showModal();
 };
 function pauseBattle(){
- if(opening||paused||ended||clearing||choosing||$('combos').open||!ready)return;
+ if(story||opening||paused||ended||clearing||choosing||$('combos').open||!ready)return;
  configureMenu(false);
  paused=true;keys.clear();resetClock();
  $('pauseStage').textContent=lab?'조합 무기 테스트':storeLabel();
@@ -2886,6 +3106,7 @@ if(!lab){
  $('pauseButton').onclick=pauseBattle;
 }
 addEventListener('keydown',e=>{
+ if(story){if(e.code==='Space'||e.code==='Enter')e.preventDefault();return}
  if($('shop')?.open||$('chapterEnd')?.open)return;
  if(opening){
   if(!pauseMenu.open&&e.code==='Escape'){
@@ -2932,7 +3153,7 @@ function toggleFrameStats(){
  sampleStart=frames=peakGap=peakWork=0;
  stats.textContent='FPS 측정 중…';
 }
-function playing(){return !opening&&!countdown&&ready&&!paused&&!ended&&!choosing&&!document.hidden&&!$('combos').open}
+function playing(){return !story&&!opening&&!countdown&&ready&&!paused&&!ended&&!choosing&&!document.hidden&&!$('combos').open}
 function sampleFrame(now,gap,work){
  if(!sampleStart)sampleStart=now;
  frames++;

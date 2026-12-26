@@ -1,4 +1,4 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>진상퇴치반</title><link rel="stylesheet" href="style.css?v=121-chairman"></head><body class="opening">
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>진상퇴치반</title><link rel="stylesheet" href="style.css?v=122-story"></head><body class="opening">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
  <filter id="enemyWaveTint" color-interpolation-filters="sRGB">
   <feColorMatrix values="0 .24 .95 0 0   .72 .25 0 0 0   .65 0 .10 0 0   0 0 0 1 0"/>
@@ -9,7 +9,7 @@
   <div class="game-logo"><small>BLOCK CONSUMER</small><h1>진상<span>퇴치반</span></h1></div>
   <button id="startGame">게임 시작</button>
   <button id="titleOptions">⚙ 옵션</button>
-  <span class="build">v1.2.1</span>
+  <span class="build">v1.2.2</span>
  </div>
 </section>
 <section id="office" aria-label="진상퇴치반 사무실" hidden>
@@ -23,6 +23,12 @@
  <div id="markers"></div>
 
 </section>
+<dialog id="story" aria-label="스토리 대화">
+ <canvas id="sceneArt" width="1155" height="660"></canvas>
+ <button id="skipScene" type="button">SKIP ≫</button>
+ <div id="dialogue" aria-live="polite"><b id="speaker"></b><span id="line"></span><i>▼</i></div>
+ <div id="storyEnd" hidden><small>BLOCK CONSUMER</small><h1>진상 퇴치 완료</h1><p>진상은 오늘도 어딘가에 존재한다.</p><b>THE END</b><button type="button">전투 결과</button></div>
+</dialog>
 <main hidden id="battle">
 <div class="arena">
  <section class="hud" aria-label="전투 현황">
@@ -36,6 +42,7 @@
  </section>
  <div class="playfield">
   <canvas id="game" width="1155" height="600"></canvas>
+  <div id="storyCaption" role="status" hidden></div>
   <div id="countdown" role="status" hidden></div>
   <div id="bossWarning" role="alert" aria-label="보스 등장 임박" hidden>BOSS</div>
   <div id="bossMeter" hidden>
@@ -90,4 +97,4 @@ window.addEventListener('error',function(event){
  status.hidden=false;
 },true);
 </script>
-<script src="game.js?v=121-feedback"></script></body></html>
+<script src="game.js?v=122-drink"></script></body></html>

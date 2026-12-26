@@ -340,3 +340,24 @@ body:has(#battle) #status{position:fixed;bottom:0;left:0;margin:0}
  #office #supply{left:17.3%!important}
  #office #dispatch{top:35.5%!important}
 }
+
+/* Story scenes share the chapter map's proportions. */
+#story{position:fixed;inset:0;margin:auto;padding:0;border:0;outline:2px solid #415667;width:min(94vw,157.5dvh,1232px);max-width:none;max-height:none;aspect-ratio:7/4;container-type:inline-size;overflow:hidden;color:white;background:#080d18;cursor:pointer;user-select:none;touch-action:manipulation}
+#story::backdrop{background:#090f21}
+#story canvas{width:100%;height:100%;background:#0d1320}
+#skipScene{position:absolute;right:2.4%;top:3.6%;width:11.6%;height:7%;padding:0;background:#151b23eb;border:1px solid #ffffff29;font:600 1.8cqw system-ui;color:#eee;border-radius:.5cqw}
+#skipScene:hover{background:#313f51}
+#dialogue{position:absolute;inset:68.3% 3.9% 5%;background:#111820f7;border:.24cqw solid #87929e;border-radius:.8cqw;padding:2.45cqw 4.9cqw 1cqw 3cqw;font:500 2.45cqw/1.55 'Malgun Gothic',sans-serif;word-break:keep-all;box-shadow:0 .5cqw 1.3cqw #0005}
+#speaker{position:absolute;bottom:100%;left:5%;width:24%;border:.19cqw solid #87929e;border-radius:.5cqw .5cqw 0 0;background:#111820;text-align:center;font:bold 2.2cqw/4.45cqw 'Malgun Gothic',sans-serif}
+#speaker.other{left:auto;right:5%}
+#dialogue i{position:absolute;right:3%;bottom:14%;font:1.7cqw system-ui;animation:talkPrompt .85s ease-in-out infinite alternate}
+@keyframes talkPrompt{to{transform:translateY(.45cqw);opacity:.5}}
+#story.fadeIn::after{content:'';position:absolute;inset:0;background:#000;pointer-events:none;animation:storyReveal .8s forwards}
+@keyframes storyReveal{0%,25%{opacity:1}100%{opacity:0}}
+#storyCaption{position:absolute;top:12%;left:50%;transform:translateX(-50%);background:#160e1bee;border:1px solid #e1af61;color:#ffeabd;padding:.4em 1em;font:bold 1.7cqw/1.4 system-ui;white-space:nowrap;z-index:6;border-radius:.5em;pointer-events:none}
+#storyEnd{position:absolute;inset:0;background:linear-gradient(#080b1acc,#090e21ed);text-align:center;padding-top:10cqw}
+#storyEnd small,#storyEnd b{display:block;color:#ffdb83;letter-spacing:.35em;font:bold 1.8cqw system-ui}
+#storyEnd h1{font:900 6cqw system-ui;margin:1.2cqw 0}
+#storyEnd p{font-size:2cqw;margin:0 0 6cqw}
+#storyEnd button{margin-top:4cqw;padding:1cqw 3cqw;font:bold 1.65cqw system-ui;background:#ffdb83;color:#141a2b}
+@media(max-aspect-ratio:1/1){#story{width:96vw}#dialogue{font-size:2.75cqw;line-height:1.34;padding-top:1.5cqw}#skipScene{height:10%;width:16%;font-size:2.4cqw}}
