@@ -633,7 +633,7 @@ function hotelBoss(e,dt,d,angle){
 }
 const martBossMoves={
  sample:{range:240,wind:.8,active:.2,recovery:1.5},
- thief:{range:120,wind:.5,distance:160,recovery:.8,damage:25,width:50,dash:500},
+ thief:{range:145,wind:.4,distance:210,recovery:.8,damage:25,width:70,dash:620,stealthSpeed:165},
  cart:{range:Infinity,wind:.8,distance:400,recovery:0,damage:25,width:80,dash:250,specialDash:160}
 };
 const streetDash={...martBossMoves.thief,damage:30};
@@ -755,7 +755,7 @@ function updateThiefBoss(e,s,dt,d,angle){
   e.elapsed+=dt;
   if(e.elapsed+1e-9>=.2)enterStealth(e);
  }else if(e.phase==='stealth'){
-  followMartTarget(e,angle,d,dt,150);
+  followMartTarget(e,angle,d,dt,s.stealthSpeed);
   e.elapsed+=dt;
   if(e.elapsed+1e-9>=2){e.invulnerable=false;e.phase='move'}
  }else updateCart(e,s,dt,d,angle);
@@ -2043,8 +2043,30 @@ function updateBossThrows(e,angle){
  if(attack.burst&&phase==='windUp')attack.aim=angle;
  e.throwPose={phase,aim:attack.aim};
 }
+function reinforcementWhistle(){
+ if(!effectGain||audioBus.state==='closed'||document.hidden||!masterVolume()||!soundOptions.sfx)return;
+ // Two detuned tones give the whistle a flutter. Short call, then long call.
+ for(const [delay,length] of [[0,.14],[.21,.32]]){
+  const t=audioBus.currentTime+delay;
+  const gain=audioBus.createGain();
+  gain.gain.setValueAtTime(0,t);
+  gain.gain.linearRampToValueAtTime(.038,t+.012);
+  gain.gain.linearRampToValueAtTime(.029,t+length-.035);
+  gain.gain.linearRampToValueAtTime(0,t+length);
+  gain.connect(effectMix);
+  for(const hz of [2190,2228]){
+   const osc=audioBus.createOscillator();
+   osc.frequency.setValueAtTime(hz*.83,t);
+   osc.frequency.exponentialRampToValueAtTime(hz,t+.025);
+   osc.frequency.linearRampToValueAtTime(hz*1.02,t+length-.04);
+   osc.frequency.linearRampToValueAtTime(hz*.9,t+length);
+   osc.connect(gain);
+   osc.start(t);osc.stop(t+length);
+  }
+ }
+}
 const storePatterns={
- melee:{range:75,arc:120,wind:.9,active:.2,recovery:1.5,damage:18},
+ melee:{range:110,arc:120,fullDamageRatio:.5,wind:.55,active:.2,recovery:1.5,damage:18},
  shout:{range:180,arc:120,wind:1,active:.3,recovery:1,damage:22},
  toss:{range:250,wind:.8,active:.2,recovery:1.5,damage:20},
  spray:{wind:1,active:0,recovery:1,damage:18},
@@ -2062,12 +2084,12 @@ function callReinforcements(e){
  }
 }
 const ragePatterns={
- melee:{...storePatterns.melee,wind:1},
+ melee:{range:75,arc:120,wind:1,active:.2,recovery:1.5,damage:18},
  shout:{...storePatterns.shout,wind:1.2},
  fire:{wind:1.2,active:.2,recovery:1.5,damage:20}
 };
 const streetPatterns={
- ...storePatterns,melee:{...ragePatterns.melee,damage:25},shout:{...ragePatterns.shout,damage:30},
+ ...storePatterns,melee:{...storePatterns.melee,damage:25},shout:{...ragePatterns.shout,damage:30},
  fire:{...ragePatterns.fire,range:300,damage:25},toss:{...storePatterns.toss,damage:30},
  spray:{...storePatterns.spray,damage:25}
 };
@@ -2082,7 +2104,10 @@ function updateStoreLeader(e,dt,d,angle){
    e.pattern=d<=patterns.melee.range?'melee':d<=patterns.shout.range?'shout':'fire';
   }else if(rage&&age+1e-9>=(e.nextFire??5)){
    e.pattern='fire';e.nextFire=age+8;
-  }else if(!shouter&&e.hp<=e.max*[.7,.3][e.summons])e.pattern='summon';
+  }else if(!shouter&&e.hp<=e.max*[.7,.3][e.summons]){
+   e.pattern='summon';
+   reinforcementWhistle();
+  }
   else if(age+1e-9>=(e.nextSpecial??(shouter?5:6))){
    e.pattern=shouter?'shout':'spray';
    e.nextSpecial=age+(rage?7:shouter?6.5:8);
@@ -2110,8 +2135,10 @@ function updateStoreLeader(e,dt,d,angle){
    }
    e.struck=true;
   }else if(shouter){
-   if(t<spec.active&&d<=spec.range&&(!d||Math.cos(angle-e.aim)>=Math.cos(spec.arc*Math.PI/360))){
-    hurt(spec.damage);e.struck=true;
+   const facing=d?Math.cos(angle-e.aim):1;
+   if(t<spec.active&&d<=spec.range&&facing>=Math.cos(spec.arc*Math.PI/360)){
+    const distant=spec.fullDamageRatio&&d>spec.range*spec.fullDamageRatio;
+    hurt(distant?spec.damage*.7:spec.damage);e.struck=true;
    }
   }else{
    if(e.pattern==='summon')callReinforcements(e);
@@ -3309,9 +3336,9 @@ const subjects={
  manager:['지배인','체력 절반 이하에서 가까운 직원 5명까지 이동 속도를 20% 높입니다.']
 };
 const chiefNotes={
- enemy:'근접 공격과 고함',rage:'근접 공격, 고함, 화염 발사',coin:'동전 투척과 전방위 살포. 체력 70%와 30%에 증원 호출',
+ enemy:'근접 공격은 55px 이내 100%, 55px 초과 110px 이내 70% 피해. 별도로 고함 사용',rage:'근접 공격, 고함, 화염 발사',coin:'동전 투척과 전방위 살포. 체력 70%와 30%에 호루라기로 증원 호출',
  drunk:'술병 휘두르기와 투척. 두 번 투척 후 연속 투척',electric:'회전 전격과 교차 전격',drink:'커피 파동과 뜨거운 커피·아이스 커피 장판',
- sample:'음식 섭취와 트림 공격',thief:'은신 후 연속 돌진',cart:'연속 돌진과 상품 투척',captain:'쟁반으로 0.3초 기절, 식기 3회 재조준 투척',
+ sample:'음식 섭취와 트림 공격',thief:'은신 중 이동 속도 165. 은신 후 연속 돌진',cart:'연속 돌진과 상품 투척',captain:'쟁반으로 0.3초 기절, 식기 3회 재조준 투척',
  director:'제자리에서 사무용품 투척, 강화 직원 최대 8명 유지',chairman:'체력 70%에 3연속 돌진과 바닥 폭발, 30%에 전방위 충격파 추가. 이동 속도 80 → 95 → 110'
 };
 const dossiers={};
