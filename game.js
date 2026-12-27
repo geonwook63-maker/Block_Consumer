@@ -41,7 +41,7 @@ function combine(key){
   delete supportLevels[part];
   delete cooldowns[part];
  }
- levels[key]=1;
+ levels[key]=1;registerGear(key);
  updateLoadout();
  return true;
 }
@@ -56,6 +56,10 @@ function showCombos(){
    return '<span><img src="'+icons+k+'.png" alt="">'+(supports[k]||CONFIG.weapons[k]).name+' Lv.5</span>';
   });
   row.innerHTML='<img alt="" src="'+icons+key+'.png"><div><strong>'+w.name+'</strong> <small>'+(key==='magic_pitch'?'초당 ':'')+w.damage+' 피해 · '+w.period+'초</small><div class="pair">'+pair.join(' + ')+'</div><div>'+w.desc+'</div></div>';
+  if(!lab&&!discovered(key)){
+   row.firstElementChild.style.visibility='hidden';
+   row.querySelector('strong').textContent='???';
+  }
   list.append(row);
  }
  if(!dialog.open){
@@ -317,11 +321,67 @@ try{saved=JSON.parse(localStorage.getItem(profileKey))||{}}catch{saveFailed=true
 const ranks={},pendingItems=new Set(),activeItems=new Set();
 for(const key of Object.keys(passives))ranks[key]=!lab&&Number.isInteger(saved.ranks?.[key])?Math.min(5,Math.max(0,saved.ranks[key])):0;
 let remainder=Number.isInteger(saved.remainder)?Math.min(99,Math.max(0,saved.remainder)):0;
-let clearBonus=0,supplyMode=false;
+// Office collection · recruitment never changes combat stats.
+const roster={
+ lee:{"name":"이 대리","team":"현장 대응팀","age":26,"bio":"평범한 경력의 성실한 실무자로 주요 현장 의뢰를 맡는다.","quote":"“이번 의뢰만 끝나면 정말 퇴근할 수 있는 거죠?”","price":0,"currency":"성과금"},
+ park:{"name":"박 사원","team":"현장 대응팀","age":24,"bio":"대학 졸업 직후 입사한 사회 초년생. 의욕적이며 사무소의 이상한 조직 구조에 아직 적응하지 못했다.","quote":"“대리님! 진상 퇴치 업무 매뉴얼은 어디 있습니까?”","price":1000,"currency":"성과금"},
+ han:{"name":"한 인턴","team":"현장 대응팀","age":27,"bio":"부장의 고등학교 친구로 친구 추천을 받아 입사했다. 직장에서는 부장과 인턴이지만 가끔 반말이 튀어나온다.","quote":"“야, 너 사무직이라며! ...아니, 부장님!”","price":1000,"currency":"성과금"},
+ kim:{"name":"김 과장","team":"현장 대응팀","age":29,"bio":"강 실장의 형사 후배. 젊은 형사였으나 공직을 그만두고 입사했다. 강 실장의 추천으로 입사했다. 사건 보고서를 쓰던 습관은 여전하다.","quote":"“선배님, 사건 보고서 작성했습니다. 아... 여기서는 실장님이죠.”","price":1500,"currency":"성과금"},
+ oh:{"name":"오 차장","team":"현장 대응팀","age":41,"bio":"베테랑이지만 허물없이 지내는 성격. 격식을 신경 쓰지 않고 평소에는 느긋하지만 현장에서는 능숙하다.","quote":"“직급은 신경 쓰지 마. 밥이나 먹으러 가자. 계산은 팀장님이 하시겠지.”","price":2000,"currency":"성과금"},
+ jung:{"name":"정 팀장","team":"현장 대응팀","age":46,"bio":"베테랑 아저씨. 현장 대응팀 책임자로 경험과 책임감이 풍부하고 팀원의 안전을 중시한다.","quote":"“다치지 말고 돌아오는 게 제일 중요하다. 보고서는 그다음이야.”","price":800,"currency":"복지 포인트"},
+ yun:{"name":"윤 부장","team":"의뢰접수부","age":27,"bio":"젊은 여성, 사장의 조카이자 창립 멤버. 전 청소년 유도 국가대표로 전투력이 높다. 사업 초기에는 현장 업무를 담당했으나 규모가 커지면서 직급을 받고 의뢰 게시판 관리가 주 업무가 됐다. 부하 직원은 없다.","quote":"“낙하산이요? 여기 책상도 없을 때부터 일했는데요?”","price":1000,"currency":"복지 포인트"},
+ kang:{"name":"강 실장","team":"현장조사실","age":32,"bio":"여성, 전직 형사. 젊은 나이에 공직을 그만두고 입사했다. 진상 동향 및 배후 조사 담당이며 김 과장의 경찰 시절 선배다. 조사실은 1인 부서다.","quote":"“수사 인력이 부족하다고? 조사실 인원이 나 하나인데 당연하지.”","price":1200,"currency":"복지 포인트"}
+};
+const chapterPoints=[100,150,200,250,300];
+const previous=saved.collection||{};
+const collection={
+ points:Number.isSafeInteger(previous.points)&&previous.points>0?previous.points:0,
+ owned:Object.keys(roster).filter(k=>k==='lee'||previous.owned?.includes(k)),
+ selected:'lee',used:{...previous.used},counts:{...previous.counts},gear:{...previous.gear},paid:{...previous.paid}
+};
+if(collection.owned.includes(previous.selected))collection.selected=previous.selected;
+function awardOnce(id,amount){
+ if(collection.paid[id])return false;
+ collection.points+=amount;collection.paid[id]=true;
+ return true;
+}
+let recordTimer;
+function recordDefeat(e){
+ if(lab)return;
+ const id=e.leader?'boss_'+e.leader:e.type==='elite_enemy'?'elite_enemy':
+  (e.elite?'elite_':'')+(isDrink(e.type)?'drink':e.type);
+ collection.counts[id]=(collection.counts[id]||0)+1;
+ if(!recordTimer)recordTimer=setTimeout(()=>{recordTimer=null;saveRewards()},500);
+}
+function recordComboUse(k){
+ if(!lab&&combos[k]&&!collection.used[k]){collection.used[k]=true;saveRewards()}
+}
+function registerGear(k){
+ if(!lab&&!collection.gear[k]){collection.gear[k]=true;saveRewards()}
+}
+const staffFrames=new Map();
+function staffImage(k,id='player'){
+ const sheet=asset('staff_'+k);
+ if(!sheet)return asset(id);
+ const key=k+id;
+ if(!staffFrames.has(key)){
+  const tile=document.createElement('canvas');tile.width=tile.height=256;
+  const g=tile.getContext('2d'),col=id==='back'||id.includes('attack')?1:0,row=id==='back'||id==='player'?0:1;
+  if(id.includes('left')){g.translate(256,0);g.scale(-1,1)}
+  // Match the visible height of the original player despite atlas padding.
+  const scale={lee:1.2,park:1.25,han:1.26,kim:1.34,oh:1.3,jung:1.22,yun:1.18,kang:1.3}[k];
+  const side=256*scale;
+  g.drawImage(sheet,col*sheet.width/2,row*sheet.height/2,sheet.width/2,sheet.height/2,(256-side)/2,(256-side)/2,side,side);
+  staffFrames.set(key,tile);
+ }
+ return staffFrames.get(key);
+}
+
+let clearBonus=0,pointBonus=0,supplyMode=false;
 function saveRewards(){
  if(lab)return;
  try{
-  localStorage.setItem(profileKey,JSON.stringify({gold,ranks,remainder,cleared:[...clearedChapters]}));
+  localStorage.setItem(profileKey,JSON.stringify({gold,ranks,remainder,collection,cleared:[...clearedChapters]}));
   saveFailed=false;
  }catch{saveFailed=true}
 }
@@ -786,7 +846,7 @@ function selectStage(n,step=1){
  round=step;store=chapterRounds(n)[round-1];bossClock=0;
  previousTime=step===1?0:previousTime+time;
  stageKills=step===1?0:kills;
- stageGold=gold;clearBonus=0;
+ stageGold=gold;clearBonus=pointBonus=0;
  stage=n;eliteIndex=0;eliteOrder=n===4?streetElites(store.elites.length):[];spills=[];volley=null;
  if(n===5&&step<4)prepareHotel();
  if(lab)return;
@@ -974,7 +1034,7 @@ const fixtures=[
  {x:W-190,y:30,w:142,h:100,id:'counter'}
 ];
 const playTop=Math.max(...fixtures.map(o=>o.y+o.h));
-const base='assets/jinsang_pixel_assets_v0.2/', icons='assets/jinsang_item_icons_v0.6/';
+const base='assets/chapters/01_convenience/', icons='assets/items/icons/';
 const paths={floor_a:'tiles/floor_a.png',floor_b:'tiles/floor_b.png',shelf:'props/shelf.png',fridge:'props/fridge.png',counter:'props/counter.png',player_front:'characters/player_front.png',player_back:'characters/player_back.png',player_left:'characters/player_left.png',player_right:'characters/player_right.png',player_attack_left:'characters/player_attack_left.png',player_attack_right:'characters/player_attack_right.png',shouter_front:'characters/shouter_front.png',shouter_left:'characters/shouter_left.png',shouter_right:'characters/shouter_right.png',drunk_front:'characters/drunk_front.png',coin_front:'characters/coin_front.png',impact:'effects/impact.png'};
 let ready=false;
 // Keep oversized effects at roughly twice their display resolution.
@@ -991,7 +1051,7 @@ function prepareSprite(key,image){
  brush.drawImage(image,0,0,buffer.width,buffer.height);
  return buffer;
 }
-async function loadAssets(){let entries=[['storyOffice','assets/office.png'],['storyOwners','assets/story_owners.png'],['storyCast','assets/story_cast.png'],['storyDrink','assets/story_drink.png'],['storyBosses','assets/story_bosses.png'],...['lobby','service','staff','leaders','office','chairman'].map(k=>['hotel_'+k,'assets/hotel/'+k+'.png']),['streetShops','assets/street_shops.png'],['streetRoad','assets/street_road.png'],...['cart','sample','thief'].map(k=>['mart_'+k,'assets/mart/'+k+'.png']),...cafeFiles.map(k=>['cafe_'+k,'assets/cafe/'+k+'.png']),...['blue_wave','chain_lightning','tornado'].map(k=>[k,'assets/effects/'+k+'.png']),['bottle','assets/enemy_motion/bottle.png'],...['enemy','drunk','coin'].map(k=>[k+'_motion','assets/enemy_motion/'+k+'_atlas.png']),...Object.entries(paths).map(([k,v])=>[k,base+v]),...[...Object.keys(CONFIG.weapons),...Object.keys(supports),'bb_pellet','sound_wave','first_aid','field_gold','field_xp','field_energy_drink','field_magnet','lego_zone','glue_zone','lego_box'].map(k=>[k,icons+k+'.png'])];
+async function loadAssets(){let entries=[['field_xp','assets/items/xp_orb.png'],...Object.keys(roster).map(k=>['staff_'+k,'assets/characters/staff/'+k+'.png']),['storyOffice','assets/ui/office.png'],['storyOwners','assets/story/story_owners.png'],['storyCast','assets/story/story_cast.png'],['storyDrink','assets/story/story_drink.png'],['storyBosses','assets/story/story_bosses.png'],...['lobby','service','staff','leaders','office','chairman'].map(k=>['hotel_'+k,'assets/chapters/05_hotel/'+k+'.png']),['streetShops','assets/chapters/04_street/street_shops.png'],['streetRoad','assets/chapters/04_street/street_road.png'],...['cart','sample','thief'].map(k=>['mart_'+k,'assets/chapters/03_mart/'+k+'.png']),...cafeFiles.map(k=>['cafe_'+k,'assets/chapters/02_cafe/'+k+'.png']),...['blue_wave','chain_lightning','tornado'].map(k=>[k,'assets/effects/'+k+'.png']),['bottle','assets/chapters/01_convenience/enemy_motion/bottle.png'],...['enemy','drunk','coin'].map(k=>[k+'_motion','assets/chapters/01_convenience/enemy_motion/'+k+'_atlas.png']),...Object.entries(paths).map(([k,v])=>[k,base+v]),...[...Object.keys(CONFIG.weapons),...Object.keys(supports),'bb_pellet','sound_wave','first_aid','field_gold','field_energy_drink','field_magnet','lego_zone','glue_zone','lego_box'].map(k=>[k,icons+k+'.png'])];
  const status=$('status');
  const pending=new Set(entries.map(([key])=>key));
  const failed=[];
@@ -1013,6 +1073,7 @@ async function loadAssets(){let entries=[['storyOffice','assets/office.png'],['s
    pending.delete(key);
    if(ready)report();
    if(story)paintStory();
+   if($('records')?.open)paintFiles();
    resolve();
   }
   image.onload=async()=>{
@@ -1292,14 +1353,14 @@ function showMap(){
   const pin=document.createElement('button');
   pin.className='mapPin';pin.value=n;
   pin.style.left=x+'%';pin.style.top=y+'%';
-  const image='url("assets/chapter_map/chapter_'+num+'_'+file+'.png")';
+  const image='url("assets/ui/chapter_map/chapter_'+num+'_'+file+'.png")';
   const available=releasedChapters.has(n)&&!!chapterRounds(n)?.length;
   const unlocked=chapterPins.slice(0,i).every((_,j)=>clearedChapters.has(j+1));
   pin.disabled=!available||!unlocked;
   if(pin.disabled)pin.title=available?'이전 챕터를 클리어하면 열립니다.':'준비 중입니다.';
   const badge=pin.disabled?'lock':clearedChapters.has(n)?'clear':'new';
   pin.setAttribute('aria-label','챕터 '+n+' '+name+(pin.disabled?' 잠김':''));
-  pin.innerHTML='<b>Chapter'+n+'</b><span>'+name+'</span><i></i><img alt="" src="assets/chapter_map/icon_'+badge+'.png">';
+  pin.innerHTML='<b>Chapter'+n+'</b><span>'+name+'</span><i></i><img alt="" src="assets/ui/chapter_map/icon_'+badge+'.png">';
   pin.querySelector('i').style.backgroundImage=image;
   if(!pin.disabled)pin.onclick=()=>{selectStage(n);scene('ST_0'+n+'_01',chooseStarter)};
   $('markers').append(pin);
@@ -1794,7 +1855,7 @@ function hit(e,damage,source){
  playCue(crit?'crit':e.hp<=1e-9?'defeat':'hit');
  effects.push({x:e.x,y:e.y,t:.35,text:crit?'CRITICAL!':String(Math.round(dealt)),color:crit?'#ffb329':'#fff'});
  if(e.hp>1e-9)return;
- e.dead=true;kills++;
+ e.dead=true;kills++;recordDefeat(e);
  if(!fromUltimate&&!e.unrewarded)p.charge=Math.min(100,Math.round((p.charge+multiplier('charge')+supportValue('battery'))*100)/100);
  if(e.type==='boss'){clearStage(e);return}
  dropLoot(e);
@@ -1863,6 +1924,7 @@ function finish(){
  $('overlay').hidden=false;
  $('result').textContent=clearing?(round===chapterRounds(stage).length?'챕터 '+stage+' 클리어':'스테이지 클리어'):'게임 오버';
  if(lab)return;
+ if(pointBonus)$('result').textContent+=' · 복지 포인트 +'+pointBonus;
  $('overlay').classList.toggle('lost',!clearing);
  $('resultStage').textContent=storeLabel();
  $('resultStats').innerHTML=[
@@ -1888,7 +1950,7 @@ function clearStage(boss){
   if(enemy.dead)continue;
   enemy.dead=true;
   enemy.hp=0;
-  kills++;
+  kills++;recordDefeat(enemy);
   dropLoot(enemy,true);
  }
  pullRewards();
@@ -2445,8 +2507,9 @@ function update(dt){
     clearBonus=[150,200,250,300,350][stage-1]*(firstClear?1:.5);
     gold+=clearBonus;
     clearedChapters.add(stage);
+    const points=pointBonus=firstClear&&awardOnce('chapter'+stage,chapterPoints[stage-1])?chapterPoints[stage-1]:0;
     saveRewards();
-    $('clearPay').textContent=(firstClear?'최초':'반복')+' 클리어 성과금 +'+clearBonus;
+    $('clearPay').textContent=(firstClear?'최초':'반복')+' 클리어 성과금 +'+clearBonus+(points?' · 복지 포인트 +'+points:'');
     const end=$('chapterEnd'),locationName=stages[stage-1].name;
     end.querySelector('small').textContent='CHAPTER '+stage+'　/　'+locationName;
     $('endTitle').textContent=locationName+' 의뢰 완료';
@@ -2518,6 +2581,7 @@ shots=shots.filter(s=>s.t>0);
 for(const [k,lv] of Object.entries(levels)){
  if(k==='spinning_top'||k==='reflect_top'){
   attackSatellite(k,weaponStats(k,lv));
+  recordComboUse(k);
   continue;
  }
  if(p.stunnedUntil>time&&k!=='drone'&&k!=='bb_drone')continue;
@@ -2527,6 +2591,7 @@ for(const [k,lv] of Object.entries(levels)){
  const nextAttack=w.period+(cooldowns[k]>-dt ? cooldowns[k] : 0);
  if(k==='bb_drone'){
   attackSatellite(k,w);
+  recordComboUse(k);
   cooldowns[k]=nextAttack;
   continue;
  }
@@ -2569,6 +2634,7 @@ for(const [k,lv] of Object.entries(levels)){
   if(!targets.length)continue;
   effects.push({kind:wave?'sound_wave':'sweep',x:p.x,y:p.y,r:w.range,dir,halfAngle,t:wave?waveDuration:.18});
  }for(const e of targets){hit(e,damage,k);if(combos[k])comboStrike(k,e);if(k==='frying_pan'||k==='aluminum_bat')stun(e,1);if(k==='hammer'&&canDisplaceOrStun(e)){let a=Math.atan2(e.y-p.y,e.x-p.x);interruptChannel(e);move(e,Math.cos(a)*45,Math.sin(a)*45)}}p.swing=.18;}
+ recordComboUse(k);
  cooldowns[k]=nextAttack;
 }
 updateZones(dt);
@@ -2603,7 +2669,7 @@ function canEquip(k){
 function equip(k){
  if(!canEquip(k))return false;
  const owned=supports[k]?supportLevels:levels;
- owned[k]=(owned[k]||0)+1;
+ owned[k]=(owned[k]||0)+1;registerGear(k);
  if(k==='dictionary')p.shield+=supportValue(k)-supportValue(k,owned[k]-1);
  return true;
 }
@@ -2671,7 +2737,8 @@ function showChoices(previous=[],starter=false){
   const b=document.createElement('button');
   b.dataset.type=type;
   b.dataset.key=k;
-  const title=heal?'체력 회복':info.name;
+  const unknownCombo=combos[k]&&!lab&&!discovered(k);
+  const title=heal?'체력 회복':unknownCombo?'미확인 조합':info.name;
   const upgrade=starter?'Lv.1':combos[k]?info.parts.map(part=>(supports[part]||CONFIG.weapons[part]).name).join(' + ')+' 소모':heal?'최대 체력의 20%':lv?'Lv.'+lv+' → '+(lv+1):'신규 획득';
   const detail=rewardDetail(k,lv);
   b.innerHTML='<span class="category" title="'+type+'" aria-label="'+type+'">'+(heal?'+':combos[k]?'조합':type[0])+'</span><img alt="" src="'+icons+k+'.png"><strong>'+title+'</strong><span>'+upgrade+'</span><small>'+detail+'</small>';
@@ -2791,8 +2858,9 @@ function drawPlayer(id,x,y,size){
  const flash=p.feedback&&time-p.feedback.at<.12;
  const red=p.burnUntil>time&&Math.floor(time*6)%2===0;
  const blue=p.chillUntil>time;
- const im=asset(id);
- if(!im||(!flash&&!red&&!blue))return sprite(id,x,y,size,size,'#287caa');
+ const im=staffImage(collection.selected,id);
+ if(!im)return sprite(id,x,y,size,size,'#287caa');
+ if(!flash&&!red&&!blue)return ctx.drawImage(im,x,y,size,size);
  tint.clearRect(0,0,size,size);
  tint.drawImage(im,0,0,size,size);
  tint.globalCompositeOperation='source-atop';
@@ -3106,6 +3174,7 @@ if(!lab){
  $('pauseButton').onclick=pauseBattle;
 }
 addEventListener('keydown',e=>{
+ if($('records')?.open||$('order')?.open)return;
  if(story){if(e.code==='Space'||e.code==='Enter')e.preventDefault();return}
  if($('shop')?.open||$('chapterEnd')?.open)return;
  if(opening){
@@ -3228,5 +3297,226 @@ setInterval(()=>{
  backupFrames++;
  runFrame(now,true);
 },17);
+// Build each dossier from the live stage data so balance patches carry over.
+const subjects={
+ enemy:['고성 진상','가까이 붙어 전방에 고함을 지릅니다.'],drunk:['만취 진상','술병을 넓게 휘두릅니다. 엘리트는 중거리에서 술병도 던집니다.'],
+ coin:['잔돈 빌런','동전 3개를 부채꼴로 던집니다.'],drink:['음료 빌런','뜨거운 음료는 화상, 차가운 음료는 감속을 유발합니다. 엘리트의 음료는 장판을 남깁니다.'],
+ electric:['전기 빌런','느리게 따라오며 전류로 연속 공격합니다.'],sample:['시식 진상','체력이 절반 이하가 되면 한 번 음식을 먹고 회복을 시도합니다.'],
+ cart:['카트 빌런','방향을 고정한 뒤 카트를 밀며 돌진합니다.'],thief:['도적','은신 중에는 피해를 받지 않습니다. 접근 후 기습합니다.'],
+ maid:['메이드','근접 시 밀대, 중거리에서는 분무기로 공격합니다.'],bell:['벨맨','짐카트를 밀며 직선으로 돌진합니다.'],
+ waiter:['식음','회전하는 접시를 던집니다. 반사할 수 있습니다.'],front:['프론트','빠르게 접근해 정면을 공격합니다.'],
+ guard:['보안','높은 방어력을 앞세워 전방을 넓게 공격합니다.'],chef:['요리사','쟁반에 맞으면 0.2초간 기절합니다.'],
+ manager:['지배인','체력 절반 이하에서 가까운 직원 5명까지 이동 속도를 20% 높입니다.']
+};
+const chiefNotes={
+ enemy:'근접 공격과 고함',rage:'근접 공격, 고함, 화염 발사',coin:'동전 투척과 전방위 살포. 체력 70%와 30%에 증원 호출',
+ drunk:'술병 휘두르기와 투척. 두 번 투척 후 연속 투척',electric:'회전 전격과 교차 전격',drink:'커피 파동과 뜨거운 커피·아이스 커피 장판',
+ sample:'음식 섭취와 트림 공격',thief:'은신 후 연속 돌진',cart:'연속 돌진과 상품 투척',captain:'쟁반으로 0.3초 기절, 식기 3회 재조준 투척',
+ director:'제자리에서 사무용품 투척, 강화 직원 최대 8명 유지',chairman:'체력 70%에 3연속 돌진과 바닥 폭발, 30%에 전방위 충격파 추가. 이동 속도 80 → 95 → 110'
+};
+const dossiers={};
+for(let n=1;n<=5;n++)chapterRounds(n).forEach((r,i)=>{
+ function add(id,key,name,stats,speed,desc){
+  const entry=dossiers[id]??={key,name,places:[]};
+  entry.places.push({place:n+'-'+(i+1)+' '+(n===5&&i===3?'회장실':stages[n-1].name),stats,speed,desc});
+ }
+ for(const [key,[name,info]] of Object.entries(subjects)){
+  const speed=hotelMoves[key]?.speed??martStats[key]?.speed??cafeStats[key]?.speed??(key==='drunk'?48:65);
+  if(r[key])add(key,key,name,r[key],speed,info+(key==='maid'?' 분무기 피해 '+r.spray:''));
+  const elite=r.eliteStats?.[key==='enemy'?'elite_enemy':key]??(key==='enemy'?r.elite_enemy:null);
+  if(elite)add('elite_'+key,key,name+' 엘리트',elite,speed,info);
+ }
+ const b=r.boss,k=b.kind;
+ const dmg={enemy:n===4?'25 / 30 / 25':'18 / 22',rage:'18 / 22 / 20',drunk:'25 / 20',coin:n>=4?'30 / 25':'20 / 18',electric:'6 / 22',drink:'18 / 12',sample:'24 / 28',cart:'25 / 12',thief:n===4?30:25,captain:'32 / 24',director:26,chairman:'35 / 30 / 35 / 40 / 45'};
+ add('boss_'+k,k,b.name,[b.hp,b.defense,dmg[k]],b.speed,chiefNotes[k]+(n===4&&k==='enemy'?', 원거리 화염 발사':'')+' · 피해 감소 '+Math.round(b.reduction*100)+'% · 넉백과 기절 면역');
+});
+const tabs={
+ people:['직원',Object.keys(roster)],
+ foes:['일반·엘리트',Object.keys(dossiers).filter(k=>!k.startsWith('boss_'))],
+ bosses:['보스',Object.keys(dossiers).filter(k=>k.startsWith('boss_'))],
+ weapons:['일반 무기',Object.keys(CONFIG.weapons).filter(k=>!combos[k])],
+ extras:['보조',Object.keys(supports)],recipes:['조합',Object.keys(combos)]
+};
+function discovered(k){
+ return roster[k]?collection.owned.includes(k):dossiers[k]?!!collection.counts[k]:!!collection.gear[k];
+}
+const progressOf=t=>tabs[t][1].filter(discovered).length;
+function achievements(){
+ const count=Object.values(collection.counts).reduce((a,b)=>a+b,0);
+ const upgrades=Object.values(ranks).reduce((a,b)=>a+b,0);
+ const rows=[
+ ['firstCombo','첫 조합 무기 획득',progressOf('recipes'),1,50],
+ ['allCombo','모든 조합 무기 사용',tabs.recipes[1].filter(k=>collection.used[k]).length,tabs.recipes[1].length,100],
+ ['kills10','진상 1만 명 제압',count,10000,100],['kills50','진상 5만 명 제압',count,50000,200],
+ ['training','영구 강화 25회',upgrades,25,100],['trained','영구 강화 완료',upgrades,Object.keys(ranks).length*5,200],
+ ['half','일반 무기 도감 50%',progressOf('weapons'),7,50]
+ ];
+ for(const [key,pay] of Object.entries({weapons:100,extras:100,recipes:200,foes:150,bosses:200})){
+  rows.push([key,tabs[key][0]+' 도감 100%',progressOf(key),tabs[key][1].length,pay]);
+ }
+ return rows;
+}
+function avatar(canvas,k){
+ const g=canvas.getContext('2d'),s=canvas.width;
+ g.imageSmoothingEnabled=false;
+ if(!roster[k]&&!discovered(k)){
+  g.fillStyle='#8194ae';g.textAlign='center';g.font='bold '+s*.6+'px sans-serif';g.fillText('?',s/2,s*.73);return;
+ }
+ let im=roster[k]?staffImage(k):asset(k),x=0,y=0,w=1,h=1;
+ if(dossiers[k]){
+  let t=dossiers[k].key;
+  if(t==='rage')t='enemy';
+  if(hotelFrames[t]){
+   const [file,top,bottom,right]=hotelFrames[t];im=asset('hotel_'+file);y=top/320;w=right/320;h=(bottom-top)/320;
+  }else if(t==='chairman'){im=asset('hotel_chairman');w=h=.5}
+  else{
+   im=asset(['sample','cart','thief'].includes(t)?'mart_'+t:['drink','electric'].includes(t)?'cafe_'+t:t+'_motion');w=h=.25;
+  }
+ }
+ if(im)g.drawImage(im,x*im.width,y*im.height,w*im.width,h*im.height,0,0,s,s);
+}
+const gearNotes={fist:'전방 단일 타격',bat:'전방 부채꼴 광역 공격',hammer:'단일 타격과 넉백',frying_pan:'전방 80도 광역 공격과 기절',fly_swatter:'빠른 전방 단일 타격',
+ boomerang:'관통 왕복 · 같은 적은 1회만 타격',bb:'직선 투사체',baseball:'공에 맞은 적 기절',megaphone:'전방에 적이 있을 때 음파 발사',rubber_ball:'적 사이를 튕기는 투사체',drone:'주변 적을 자동 조준해 비비탄 발사',spinning_top:'개체와 대상별로 0.8초마다 타격',lego:'장판에서 0.6초마다 피해',glue:'장판 이탈 후 0.5초까지 감속'};
+function gearPage(k){
+ const combo=combos[k],support=supports[k];
+ const pair=key=>combos[key].parts.map(part=>(supports[part]||CONFIG.weapons[part]).name+' Lv.5').join(' + ');
+ if(!discovered(k))return combo?'조합 성공 후 공개됩니다.<p>'+pair(k)+'</p>':'처음 획득하면 상세 기록이 열립니다.';
+ const w=CONFIG.weapons[k];
+ let html='<p>'+(combo?'조합 · ':'')+itemType(k)+' · 치명타 '+(meleeWeapons.has(k)?'적용':'미적용')+'</p>';
+ if(combo)return html+pair(k)+'<p>'+combo.desc+'</p>공격력 '+w.damage+' · 간격 '+w.period+'초';
+ html+='<p>'+(gearNotes[k]||support?.name||'')+'</p>';
+ for(let i=1;i<=5;i++){
+  const stat=support?null:weaponStats(k,i);
+  const label=support?k==='pot_lid'?'반사 '+supportValue(k,i)+'% · 반사 피해 50% · 피해 감소 '+i*3+'%':support.desc(supportValue(k,i)):
+   [stat.damage?'피해 '+Number(stat.damage.toFixed(2)):'','간격 '+Number(stat.period.toFixed(3))+'초',stat.count?stat.count+'개':'',stat.radius?'지름 '+Math.round(stat.radius*2)+' · '+Number(stat.lifetime.toFixed(2))+'초':'',stat.slow?'감속 '+Math.round(stat.slow*100)+'%':'',stat.targets?stat.targets+'명':'',k==='boomerang'?'크기 '+Math.round(40*1.1**(i-1)):''].filter(Boolean).join(' · ');
+  html+='<div class="levelLine"><b>Lv.'+i+'</b> '+label+'</div>';
+ }
+ if(w)html+='<p>현재 영구 강화 반영</p>';
+ for(const key of Object.keys(combos))if(combos[key].parts.includes(k))html+='<p>'+pair(key)+' → '+(discovered(key)?combos[key].name:'???')+'</p>';
+ return html;
+}
+function currencyIcon(currency){
+ const src=currency==='성과금'?'assets/items/icons/field_gold.png':'assets/ui/shop/welfare_card.png';
+ return '<img class="currencyIcon" src="'+src+'" alt="'+currency+'">';
+}
+let deskShop=false,tab='people',currentFile='lee';
+const fmtFunds=n=>n.toLocaleString('ko-KR');
+function deskMessage(msg){
+ $('deskNote').textContent=saveFailed?'저장할 수 없습니다. 브라우저 저장소를 확인해 주세요.':msg;
+}
+function openRecords(shop){
+ deskShop=shop;tab='people';currentFile=collection.selected;
+ $('records').showModal();paintFiles();
+ $('files').querySelector('.chosen')?.scrollIntoView({block:'nearest',inline:'nearest'});
+}
+function paintFiles(message=''){
+ const panel=$('records'),list=$('files'),view=$('fileView');
+ if(!panel.open)return;
+ const total=Object.values(tabs).flatMap(([,ids])=>ids);
+ $('deskTitle').textContent=deskShop?'캐릭터 상점':'도감 · '+Math.floor(100*total.filter(discovered).length/total.length)+'%';
+ $('funds').hidden=!deskShop;
+ if(deskShop)$('funds').innerHTML=['성과금','복지 포인트'].map((label,i)=>
+  '<span class="balanceChip">'+currencyIcon(label)+'<small aria-hidden="true">'+label+'</small><strong>'+fmtFunds(i?collection.points:gold)+'</strong></span>').join('');
+ $('topUp').hidden=!deskShop;
+ const categories=deskShop?{people:['직원 영입'],charge:['모의 충전']}:{...tabs,awards:['실적 보상']};
+ const buttons=$('deskTabs');buttons.replaceChildren();
+ for(const [key,[label,ids]] of Object.entries(categories)){
+  const b=document.createElement('button');
+  b.textContent=label+(ids?' '+progressOf(key)+'/'+ids.length:'');
+  b.classList.toggle('chosen',key===tab);
+  b.onclick=()=>{tab=key;currentFile=key==='people'?collection.selected:ids?.[0];list.scrollTop=0;paintFiles()};
+  buttons.append(b);
+ }
+ const wide=tab==='charge'||tab==='awards';
+ panel.classList.toggle('wide',wide);
+ const scroll=list.scrollTop;
+ list.replaceChildren();view.replaceChildren();view.scrollTop=0;
+ deskMessage(message||(deskShop?'모든 직원의 능력치와 판정은 동일합니다.':'업무 자료실 · 직원 영입, 장비 획득, 조합 성공과 적 제압으로 기록을 수집하세요.'));
+ if(tab==='charge'){
+  list.innerHTML='<h3>복지 포인트 모의 충전</h3><p>포트폴리오용 체험 기능입니다. 실제 결제 없이 이 브라우저의 게임에만 반영됩니다.</p>';
+  for(const n of [100,500,1000]){
+   const b=document.createElement('button');b.textContent='◆ '+fmtFunds(n)+' 포인트 충전';
+   b.onclick=()=>confirmOrder('모의 충전',fmtFunds(n)+' 복지 포인트를 무료로 충전할까요?',()=>{
+    collection.points+=n;return '복지 포인트 +'+fmtFunds(n);
+   });list.append(b);
+  }
+  return;
+ }
+ if(tab==='awards'){
+  for(const [key,title,count,goal,n] of achievements()){
+   const b=document.createElement('button'),paid=collection.paid[key];
+   b.disabled=!!paid||count<goal;
+   b.innerHTML='<strong>'+title+'</strong> '+fmtFunds(Math.min(goal,count))+' / '+fmtFunds(goal)+' <b>◆ '+n+' · '+(paid?'수령 완료':count>=goal?'받기':'진행 중')+'</b>';
+   b.onclick=()=>{if(count>=goal&&awardOnce(key,n)){saveRewards();paintFiles('복지 포인트 +'+n);playCue('purchase')}};
+   list.append(b);
+  }
+  list.scrollTop=scroll;return;
+ }
+ for(const k of tabs[tab][1]){
+  const owned=discovered(k),person=roster[k],file=dossiers[k];
+  const name=person?.name||file?.name||(combos[k]&&!owned?'???':(supports[k]||CONFIG.weapons[k]).name);
+  const state=person&&k===collection.selected?'선택됨':owned?(person?'보유':'등록'):deskShop?currencyIcon(person.currency)+' '+fmtFunds(person.price):'미해금';
+  const b=document.createElement('button');b.dataset.entry=k;
+  b.classList.toggle('chosen',currentFile===k);
+  b.innerHTML='<canvas width="120" height="120"></canvas><strong>'+name+'</strong><span>'+state+'</span>';
+  avatar(b.firstChild,k);b.onclick=()=>{currentFile=k;paintFiles()};list.append(b);
+  if(k!==currentFile)continue;
+  view.innerHTML='<div class="fileHeader"><canvas width="240" height="240"></canvas><div><small>'+(person?person.team:file?'진상 관리 기록':'장비 관리 기록')+'</small><h3>'+name+'</h3></div></div><div class="fileInfo"></div>';
+  avatar(view.querySelector('canvas'),k);
+  const info=view.lastChild;
+  if(person){
+   if(owned)info.innerHTML='<strong>인사 기록 · '+person.age+'세</strong><p>'+person.bio+'</p><blockquote>'+person.quote+'</blockquote>';
+   else info.innerHTML='<strong>열람 권한 없음</strong><p>영입하면 경력과 대표 대사가 공개됩니다.</p>';
+   const action=document.createElement('button');action.className='deskAction';
+   if(owned){
+    action.disabled=k===collection.selected;
+    action.textContent=action.disabled?'출동 인원으로 선택됨':'출동 인원으로 선택';
+    action.onclick=()=>{if(!discovered(k))return;collection.selected=k;saveRewards();paintFiles(name+' 출동 준비 완료')};
+   }else if(deskShop){
+    const cash=person.currency==='성과금',balance=()=>cash?gold:collection.points;
+    action.innerHTML=currencyIcon(person.currency)+' '+person.currency+' '+fmtFunds(person.price)+' · 영입';
+    action.onclick=()=>{
+     if(discovered(k))return;
+     if(balance()<person.price)return deskMessage(person.currency+' 부족 · '+fmtFunds(person.price-balance())+' 더 필요합니다.');
+     confirmOrder(name+' 영입',person.currency+' '+fmtFunds(person.price)+'을 사용합니다. 구매 후 잔액 '+fmtFunds(balance()-person.price),()=>{
+      if(discovered(k)||balance()<person.price)return '구매 조건을 다시 확인해 주세요.';
+      if(cash)gold-=person.price;else collection.points-=person.price;
+      collection.owned.push(k);return name+' 영입 완료 · 인사 기록이 열렸습니다.';
+     });
+    };
+   }else{action.textContent='상점에서 보기';action.onclick=()=>{deskShop=true;paintFiles()} }
+   view.append(action);
+  }else if(file){
+   if(!owned){info.textContent='처음 제압하면 관리 기록이 열립니다.';continue}
+   const select=document.createElement('select');select.setAttribute('aria-label','출몰 스테이지');
+   file.places.forEach(({place},i)=>select.add(new Option(place,i)));
+   const detail=document.createElement('div');info.append(select,detail);
+   select.onchange=()=>{
+    const {stats:[hp,def,dmg],speed,desc}=file.places[+select.value];
+    detail.innerHTML='<p>체력 '+hp+'　방어력 '+def+'　이동속도 '+speed+'</p><p>공격력 '+dmg+'</p><p>'+desc+'</p><strong>누적 제압 '+fmtFunds(collection.counts[k])+'회</strong>';
+   };select.onchange();
+  }else info.innerHTML=gearPage(k);
+ }
+ list.scrollTop=scroll;
+}
+function confirmOrder(title,description,commit){
+ $('orderTitle').textContent=title;$('orderText').textContent=description;
+ $('approveOrder').onclick=()=>{
+  if(!$('order').open)return;
+  $('order').close();const message=commit();saveRewards();paintFiles(message);playCue('purchase');
+ };
+ $('order').showModal();
+}
+if(!lab){
+ $('recruit').onclick=()=>openRecords(true);
+ $('codex').onclick=()=>openRecords(false);
+ $('deskClose').onclick=()=>$('records').close();
+ $('cancelOrder').onclick=()=>$('order').close();
+ $('topUp').onclick=()=>{tab='charge';paintFiles()};
+ let retro=0;
+ chapterPoints.forEach((n,i)=>{if(clearedChapters.has(i+1)&&awardOnce('chapter'+(i+1),n))retro+=n});
+ if(retro)saveRewards();
+ addEventListener('pagehide',()=>{if(recordTimer)saveRewards()});
+}
 requestAnimationFrame(loop);
 loadAssets();

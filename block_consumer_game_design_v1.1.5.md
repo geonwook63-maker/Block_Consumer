@@ -363,10 +363,10 @@
 
 | 용도 | 프로젝트 리소스 |
 |---|---|
-| 사무실과 지도 | [사무실 배경](assets/office.png), [챕터 지도와 말풍선 아이콘](assets/chapter_map/) |
-| 전투 배경과 캐릭터 | [편의점과 플레이어](assets/jinsang_pixel_assets_v0.2/), [카페](assets/cafe/), [적 공격 모션](assets/enemy_motion/) |
-| 장비와 전투 효과 | [무기·필드 아이템](assets/jinsang_item_icons_v0.6/), [조합 효과](assets/effects/), [전투 정보창](assets/hud/) |
-| 상점 | [영구 강화 15종과 일회성 아이템 7종 아이콘 시트](assets/shop-icons.png) |
+| 사무실과 지도 | [사무실 배경](assets/ui/office.png), [챕터 지도와 말풍선 아이콘](assets/ui/chapter_map/) |
+| 전투 배경과 캐릭터 | [편의점과 플레이어](assets/chapters/01_convenience/), [카페](assets/chapters/02_cafe/), [적 공격 모션](assets/chapters/01_convenience/enemy_motion/) |
+| 장비와 전투 효과 | [무기·필드 아이템](assets/items/icons/), [조합 효과](assets/effects/), [전투 정보창](assets/ui/hud/) |
+| 상점 | [영구 강화 15종과 일회성 아이템 7종 아이콘 시트](assets/ui/shop/shop-icons.png) |
 | 소리 | [일반 배경 음악](sounds/bgm.mp3), [보스 경고](sounds/warning.mp3), [보스전 음악](sounds/boss.mp3) |
 
 음원 원본명과 출처는 [README](README.md)에 기록한다.

@@ -118,7 +118,7 @@ body.opening #status{position:fixed;bottom:0;background:#101b29;padding:5px}
 #intro{width:min(100%,153.846dvh,1500px);aspect-ratio:1280/832;position:relative;overflow:hidden;container-type:inline-size;
  background:linear-gradient(#35304b 0 0) left top/29% 9.3% no-repeat,
  linear-gradient(#35304b 0 0) right top/19% 9.3% no-repeat,
- #35304b url('assets/jinsang_pixel_assets_v0.2/preview_scene.png') center/100% 100% no-repeat}
+ #35304b url('assets/chapters/01_convenience/preview_scene.png') center/100% 100% no-repeat}
 #cover{position:absolute;inset:0;text-align:center}
 
 .game-logo{position:absolute;top:3%;width:100%;transform:rotate(-3deg) skew(-6deg)}
@@ -147,7 +147,7 @@ body.opening #status{position:fixed;bottom:0;background:#101b29;padding:5px}
 #shop img{image-rendering:pixelated;width:40px}
 #upgrades{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 #upgrades button{display:grid;grid-template-columns:46px 1fr auto;align-items:center;gap:5px 10px;text-align:left;background:#1d343a;border:1px solid #45605f;padding:12px;word-break:keep-all}
-#upgrades i{grid-row:1/3;justify-self:center;width:42px;aspect-ratio:1;background:url('assets/shop-icons.png') 0 0/500% 500% no-repeat;image-rendering:pixelated}
+#upgrades i{grid-row:1/3;justify-self:center;width:42px;aspect-ratio:1;background:url('assets/ui/shop/shop-icons.png') 0 0/500% 500% no-repeat;image-rendering:pixelated}
 #upgrades button{grid-template-columns:46px minmax(0,1fr) auto;row-gap:7px}
 #upgrades button.maxed{border-color:#719d8f}
 #shop .wallet{font-size:16px;gap:6px}
@@ -249,7 +249,7 @@ body.opening #status{position:fixed;bottom:0;background:#101b29;padding:5px}
 #pauseMenu.titleOptions :is(#pauseStage,#pauseStats,#craft,#retry,#toTitle,#pauseHint){display:none}
 #pauseMenu.titleOptions[open]{display:flex;flex-direction:column}
 #pauseMenu.titleOptions #resume{order:1;margin-top:18px}
-#chapterMap{position:relative;container-type:inline-size;background:#191831 url('assets/chapter_map/map_background.png') center/cover;image-rendering:pixelated}
+#chapterMap{position:relative;container-type:inline-size;background:#191831 url('assets/ui/chapter_map/map_background.png') center/cover;image-rendering:pixelated}
 :is(#mapBack,#officeBack){left:1.6%;top:2.8%;padding:.55cqw 1.2cqw;font-size:1.5cqw}
 #chapterMap h1{left:50%;transform:translateX(-50%);margin:0}
 #chapterMap h1{top:2%;font-size:2.3cqw;color:#ffdf7a;letter-spacing:.12em}
@@ -327,7 +327,7 @@ body:has(#battle) #status{position:fixed;bottom:0;left:0;margin:0}
 #battle .loadout-title{height:2.35cqw}
 #battle .loadout ol{padding:.35cqw}
 
-#office{position:relative;container-type:inline-size;background:#191831 url('assets/office.png') center/100% 100% no-repeat;image-rendering:pixelated}
+#office{position:relative;container-type:inline-size;background:#191831 url('assets/ui/office.png') center/100% 100% no-repeat;image-rendering:pixelated}
 #office .mapPin{width:12%;aspect-ratio:3.5;font:900 2.1cqw/1 'Malgun Gothic',sans-serif;text-shadow:0 .12em #12102a;border-radius:1.25cqw}
 #office .mapPin::after{width:9%;bottom:-19%}
 #office #dispatch{left:50.5%!important;top:34.7%!important}
@@ -361,3 +361,68 @@ body:has(#battle) #status{position:fixed;bottom:0;left:0;margin:0}
 #storyEnd p{font-size:2cqw;margin:0 0 6cqw}
 #storyEnd button{margin-top:4cqw;padding:1cqw 3cqw;font:bold 1.65cqw system-ui;background:#ffdb83;color:#141a2b}
 @media(max-aspect-ratio:1/1){#story{width:96vw}#dialogue{font-size:2.75cqw;line-height:1.34;padding-top:1.5cqw}#skipScene{height:10%;width:16%;font-size:2.4cqw}}
+
+/* Personnel and field records */
+#office #recruit{left:86%!important;top:49%!important;border-color:#ffb7d9}
+#office #recruit::after{border-color:#ffb7d9}
+#office #codex{left:78%!important;top:12%!important;border-color:#9ddcff}
+#office #codex::after{border-color:#9ddcff}
+#records,#order{color:#f7f3ea;border:2px solid #8988a9;border-radius:16px;background:linear-gradient(135deg,#292943,#171b30);box-shadow:0 8px 0 #100f20;padding:0}
+#records::backdrop,#order::backdrop{background:#06081ac9}
+#records{width:min(1020px,94vw);height:min(675px,91dvh);max-width:96vw;max-height:95dvh;font-size:clamp(13px,1.45vw,16px)}
+#records[open]{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto}
+.deskHead,#deskTabs{display:flex;align-items:center;gap:.65em;padding:1em 1.4em}
+.deskHead h2{font-size:1.45em;margin:0 auto 0 0;white-space:nowrap}
+#funds:not([hidden]){display:flex;gap:.65em}
+.balanceChip{flex:1;display:grid;grid-template-columns:auto 1fr;column-gap:.6em;align-items:center;min-width:9em;padding:.32em 1em .32em .5em;background:#14162b;border:1px solid #8e7044;border-radius:14px;box-shadow:inset 0 2px 4px #090a1b;color:#ffda85}
+.balanceChip:last-child{border-color:#9563c8;color:#dfbaff}
+.balanceChip small{font-size:.77em;font-weight:700;white-space:nowrap}
+.balanceChip strong{font-size:1.18em;font-variant-numeric:tabular-nums;color:#fff;line-height:1.15}
+.currencyIcon{width:1.4em;height:1.4em;object-fit:contain;vertical-align:middle;image-rendering:pixelated}
+.balanceChip img{grid-row:span 2;width:2.25em;height:2.25em}
+@media(max-width:420px){.balanceChip{min-width:0;padding:.35em;column-gap:.3em}.balanceChip strong{font-size:1em}}
+#records button,#order button,#fileView select{font:inherit;color:#eaeaff;border:1px solid #59597d;background:#343555;border-radius:8px;padding:.55em .8em}
+#records button:hover:not(:disabled),#order button:hover{border-color:#ffdb88;background:#46496e}
+#records button.chosen,#records .deskAction,#order #approveOrder{background:#ffdc86;color:#201932;border-color:#ffeab3;font-weight:bold}
+#records button:disabled{opacity:.68;cursor:default}
+#records #deskClose{font-size:1.4em;line-height:1;padding:.3em .55em}
+#deskTabs{background:#14172c;overflow:auto;padding-block:.7em;white-space:nowrap;font-size:.92em}
+.deskBody{display:grid;grid-template-columns:1.2fr 1fr;min-height:0;gap:1.2em;padding:1.2em}
+#files,#fileView{overflow:auto;scrollbar-color:#62658d #15182d;scrollbar-width:thin}
+#files{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-content:start;gap:.65em}
+#records #files button{display:flex;flex-direction:column;align-items:center;gap:.25em;padding:.55em .1em;background:#272e4a}
+#records #files button.chosen{background:#494361;color:#ffdf91;border-color:#ffd984;box-shadow:inset 0 0 0 1px #ffd984}
+#files canvas,#fileView canvas{background:transparent;width:min(96px,86%);aspect-ratio:1;object-fit:contain}
+#files span{font-size:.82em;color:#9fe0d4}
+#files strong{text-align:center;font-size:.94em;word-break:keep-all}
+#fileView{background:#13182d;border-radius:10px;padding:1.25em;line-height:1.6;word-break:keep-all}
+.fileHeader{display:flex;align-items:center;gap:1em;padding-bottom:.85em;border-bottom:1px solid #383e5d}
+.fileHeader h3{font-size:1.45em;margin:.2em 0;color:#ffe0a2}
+#fileView canvas{width:min(33%,128px)}
+#fileView small{letter-spacing:1px;color:#93ded9}
+.fileInfo{padding-block:1em}
+.fileInfo p{margin:.65em 0}
+.fileInfo blockquote{margin:.6em 0;color:#ffdeb4;border-left:3px solid #f4b876;padding-left:.85em}
+.deskAction{width:100%}
+.levelLine{padding:.45em 0;border-top:1px solid #303550;font-size:.9em}
+.levelLine b{color:#9ce6cd}
+#deskNote{padding:.7em 1.4em;color:#ffdc97;background:#101429;font-size:.92em}
+#records.wide #fileView{display:none}
+#records.wide #files{grid-column:1/-1;display:block}
+#records.wide #files button{flex-direction:row;justify-content:space-between;width:100%;padding:1em;margin-bottom:.5em}
+#records.wide #files b{color:#ffdc86}
+#order{width:min(400px,88vw);padding:1.6em;text-align:center}
+#order h2{margin:0;color:#ffe1a2}
+#order p{line-height:1.6;word-break:keep-all}
+@media(max-width:720px){
+ .deskHead{flex-wrap:wrap;padding:.7em}
+ #funds{order:5;width:100%}
+ .deskBody{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr);padding:.75em;gap:.65em}
+ #files{display:flex;max-height:24dvh}
+ #files button{min-width:8em}
+ #files canvas{max-height:11dvh}
+ #fileView{padding:.85em}
+ #records.wide #files{grid-row:1/-1;max-height:none}
+ #deskTabs{padding:.6em}
+ #deskNote{padding:.6em}
+}

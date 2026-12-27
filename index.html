@@ -1,4 +1,4 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>진상퇴치반</title><link rel="stylesheet" href="style.css?v=122-story"></head><body class="opening">
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>진상퇴치반</title><link rel="stylesheet" href="style.css?v=123-assets"></head><body class="opening">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
  <filter id="enemyWaveTint" color-interpolation-filters="sRGB">
   <feColorMatrix values="0 .24 .95 0 0   .72 .25 0 0 0   .65 0 .10 0 0   0 0 0 1 0"/>
@@ -9,14 +9,23 @@
   <div class="game-logo"><small>BLOCK CONSUMER</small><h1>진상<span>퇴치반</span></h1></div>
   <button id="startGame">게임 시작</button>
   <button id="titleOptions">⚙ 옵션</button>
-  <span class="build">v1.2.2</span>
+  <span class="build">v1.2.3</span>
  </div>
 </section>
 <section id="office" aria-label="진상퇴치반 사무실" hidden>
  <button id="officeBack">‹ 돌아가기</button>
  <button class="mapPin" id="dispatch">출동</button>
  <button class="mapPin" id="supply">보급소</button>
+ <button class="mapPin" id="recruit">상점</button>
+ <button class="mapPin" id="codex">도감</button>
 </section>
+<dialog id="records" aria-labelledby="deskTitle">
+ <div class="deskHead"><h2 id="deskTitle"></h2><span id="funds"></span><button id="topUp">＋ 모의 충전</button><button id="deskClose" aria-label="닫기">×</button></div>
+ <nav id="deskTabs"></nav>
+ <div class="deskBody"><div id="files"></div><section id="fileView"></section></div>
+ <div id="deskNote" role="status"></div>
+</dialog>
+<dialog id="order"><h2 id="orderTitle"></h2><p id="orderText"></p><button id="cancelOrder">취소</button> <button id="approveOrder">확인</button></dialog>
 <section id="chapterMap" aria-label="챕터 선택" hidden>
  <button id="mapBack">‹ 돌아가기</button>
  <h1>챕터 선택</h1>
@@ -33,11 +42,11 @@
 <div class="arena">
  <section class="hud" aria-label="전투 현황">
   <div class="identity"><small id="stageLabel"></small><h1 id="stageName"></h1></div>
-  <div class="meter"><img src="assets/hud/energy.png" alt=""><div><b>일망타진</b><span id="charge">0%</span><progress id="energy" aria-label="필살기" value="0" max="100"></progress></div></div>
-  <div class="meter"><img src="assets/jinsang_item_icons_v0.6/field_xp.png" alt=""><div><b>경험치 <em id="level">Lv.1</em></b><span id="xp">0 / 5</span><progress id="experience" aria-label="경험치" value="0" max="5"></progress></div></div>
-  <div><img src="assets/hud/time.png" alt=""><div><span id="phase">남은 시간</span><strong id="time">3:00</strong></div></div>
-  <div><img src="assets/jinsang_item_icons_v0.6/field_gold.png" alt=""><div>성과금<strong id="gold">0</strong></div></div>
-  <div><img src="assets/hud/kills.png" alt=""><div>제압<strong id="kills">0</strong></div></div>
+  <div class="meter"><img src="assets/ui/hud/energy.png" alt=""><div><b>일망타진</b><span id="charge">0%</span><progress id="energy" aria-label="필살기" value="0" max="100"></progress></div></div>
+  <div class="meter"><img src="assets/items/xp_orb.png" alt=""><div><b>경험치 <em id="level">Lv.1</em></b><span id="xp">0 / 5</span><progress id="experience" aria-label="경험치" value="0" max="5"></progress></div></div>
+  <div><img src="assets/ui/hud/time.png" alt=""><div><span id="phase">남은 시간</span><strong id="time">3:00</strong></div></div>
+  <div><img src="assets/items/icons/field_gold.png" alt=""><div>성과금<strong id="gold">0</strong></div></div>
+  <div><img src="assets/ui/hud/kills.png" alt=""><div>제압<strong id="kills">0</strong></div></div>
   <div class="hudActions"><button id="pauseButton" aria-label="일시정지" title="일시정지 (Esc / P)">Ⅱ</button></div>
  </section>
  <div class="playfield">
@@ -71,7 +80,7 @@
 <dialog id="shop" aria-labelledby="shopTitle">
  <header>
   <div><small id="shopStage"></small><h2 id="shopTitle">아이템 상점</h2></div>
-  <div class="wallet"><img src="assets/jinsang_item_icons_v0.6/field_gold.png" alt="보유 성과금">성과금 <strong id="balance"></strong></div>
+  <div class="wallet"><img src="assets/items/icons/field_gold.png" alt="보유 성과금">성과금 <strong id="balance"></strong></div>
  </header>
  <p id="shopHint"></p>
  <div id="upgrades"></div>
@@ -97,4 +106,4 @@ window.addEventListener('error',function(event){
  status.hidden=false;
 },true);
 </script>
-<script src="game.js?v=122-drink"></script></body></html>
+<script src="game.js?v=123-choice-icons"></script></body></html>
