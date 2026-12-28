@@ -1381,7 +1381,7 @@ $('again').onclick=()=>{
  if(canShop()){showShop();return}
  const complete=!lab&&clearing,retry=!lab&&!clearing;
  reset(retry?stage:1);
- if(complete)showMap();
+ if(complete)showOffice();
  else if(retry)chooseStarter();
 };
 if(!lab){
