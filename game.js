@@ -309,7 +309,7 @@ const passives={
 const items={
  attack_speed:['고카페인 에너지 음료',20,50,'근접·원거리 공격 속도 +20%'],
  attack_power:['근력 강화제',25,60,'공격력 +25%'],
- max_hp:['든든한 도시락',25,60,'최대 체력 +25% · 전부 회복'],
+ max_hp:['든든한 도시락',25,60,'최대 체력 +25%'],
  move_speed:['고성능 운동화',15,40,'이동 속도 +15%'],
  crit_chance:['집중력 강화제',20,50,'치명타 확률 +20%p'],
  charge:['고용량 배터리',50,50,'일망타진 충전량 +50%'],
@@ -413,7 +413,7 @@ function showShop(permanent=false){
  keys.clear();
  $('shopStage').textContent=permanent?'진상퇴치반 사무실':storeLabel()+' 완료';
  $('shopTitle').textContent=permanent?'보급소':'아이템 상점';
- $('shopHint').textContent=permanent?'선택 즉시 영구 강화됩니다. 각 능력치는 최대 5단계입니다.':'서로 다른 아이템을 최대 2개까지 구매합니다. 다음 스테이지 보스전까지 적용되며 환불할 수 없습니다.';
+ $('shopHint').textContent=permanent?'선택 즉시 영구 강화됩니다. 각 능력치는 최대 5단계입니다.':'아이템 효과는 다음 스테이지에서만 적용됩니다. 다음 상점에서 같은 아이템을 다시 구매할 수 있습니다. (서로 다른 아이템 최대 2개 · 환불 불가)';
  $('nextStage').hidden=permanent;
  $('nextStage').textContent='다음 스테이지';
  $('shop').classList.toggle('permanent',permanent);
@@ -436,7 +436,7 @@ const purchasePrice=k=>supplyMode?100+50*ranks[k]:items[k][2];
 function refreshShop(message=''){
  $('balance').textContent=gold.toLocaleString('ko-KR');
  $('shopNote').textContent=saveFailed?'저장할 수 없습니다. 브라우저 저장 설정을 확인해 주세요.':message;
- $('shopStatus').textContent=supplyMode?'모든 챕터에 적용':'구매 '+pendingItems.size+' / 2 · '+(pendingItems.has('max_hp')?'도시락으로 체력 전부 회복':'출발 시 최대 체력의 25% 회복');
+ $('shopStatus').textContent=supplyMode?'모든 챕터에 적용':'구매 '+pendingItems.size+' / 2 · 출발 시 기본 회복 25%';
  for(const button of $('upgrades').children){
   const k=button.dataset.passive,lv=ranks[k];
   const full=supplyMode?lv>=5:pendingItems.has(k);
@@ -859,14 +859,17 @@ function selectStage(n,step=1){
 function enterNextStage(){
  if(supplyMode||!canShop()||!$('shop').open)return;
  $('shop').close();
+ const previousMax=maxHealth();
  for(const k of pendingItems)activeItems.add(k);
+ const addedHealth=maxHealth()-previousMax;
+ const entryHp=Math.min(maxHealth(),p.hp+previousMax*.25+addedHealth);
  pendingItems.clear();
  selectStage(stage,round+1);
  resetClock();
  drops=[];enemies=[];shots=[];effects=[];projectiles=[];zones=[];flying=[];cooldowns={};
  time=spawned=0;bossSpawned=clearing=choosing=ended=paused=false;
  keys.clear();$('overlay').hidden=true;
- p={x:W/2,y:470,r:16,hp:activeItems.has('max_hp')?maxHealth():Math.min(maxHealth(),p.hp+maxHealth()*.25),shield:p.shield,shieldTimer:p.shieldTimer,charge:p.charge,inv:0,dir:'player'};
+ p={x:W/2,y:470,r:16,hp:entryHp,shield:p.shield,shieldTimer:p.shieldTimer,charge:p.charge,inv:0,dir:'player'};
  if(finalRoom())scene('ST_05_04',()=>{bossSpawned=spawnEnemy(true);caption(0)},true);
 }
 function cafeType(seconds,roll){
